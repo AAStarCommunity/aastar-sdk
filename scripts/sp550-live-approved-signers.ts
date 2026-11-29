@@ -9,11 +9,15 @@
  * PoP exported from DVT is based on, until the DeployLive broadcast completes, this address sends no transaction; while
  * C12 runs, any other automation using this address is paused. The rule is defined in SP's deploy-day checklist
  * (DEPLOYLIVE_HANDOFF, section "开始前确认"), not in this repo. FU-136 removes this row with op-sepolia-rc8.
- * OP Mainnet gets its address in a separate PR once the author names it.
+ * OP Mainnet: the author's new deployer, named by the author 2026-11-29 for the op-mainnet-rc8 paper cells. A row is
+ * chain-wide: it approves this address for every chain-10 deployment the resolver accepts (today only op-mainnet), not
+ * for one entry. The runner still checks config.account against the factory's getAddress(owner, salt 0) on chain. The
+ * same quiet-period rule applies.
  */
 export const SP550_LIVE_APPROVED_SIGNERS: Readonly<Record<number, readonly string[]>> = Object.freeze({
     11155111: Object.freeze(['0x51Ac694981b6CEa06aA6c51751C227aac5F6b8A3']),
     11155420: Object.freeze(['0x51Ac694981b6CEa06aA6c51751C227aac5F6b8A3']),
+    10: Object.freeze(['0x8f4bE1bAf8AF775d3c033C10FCd2918019E0DdBA']),
 });
 
 /** Why `address` may not sign live on `chainId`, or undefined when the table lists it. */
