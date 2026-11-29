@@ -4,15 +4,15 @@
  * Two deployment modes exist, and the network decides which one applies:
  *  - `upgrade` (Sepolia): an in-place UUPS upgrade 5.4.2 -> 5.5.0. The proxy and the rest of the
  *    V5 stack keep their addresses; only the 5.5.0 additions are pinned (sp550Cutover.ts).
- *  - `fresh` (OP Sepolia, OP Mainnet): those chains run SuperPaymaster-3.2.2 deployed WITHOUT a
- *    proxy (ERC-1967 impl slot = 0), so 5.5.0 there is a fresh full V5 stack and every
+ *  - `fresh` (OP Sepolia, OP Mainnet): those chains ran SuperPaymaster-3.2.2 deployed WITHOUT a
+ *    proxy (ERC-1967 impl slot = 0; sunset on OP Mainnet 2026-11-29), so 5.5.0 there is a fresh full V5 stack and every
  *    SP-owned entry of the address book changes. Those pins cover the whole SP-owned book.
  *
  * Selection is by network name only (`--network`); the chainId each name stands for comes from
  * viem's chain definitions, and callers assert the RPC's chainId against it before any read.
  * Every fresh entry is empty until the post-deploy two-RPC read-back fills it, so every
  * consumer fails closed. A release hold additionally blocks a chain even when its pins are
- * complete (OP Mainnet: the 3.2.2 migrate/sunset decision is the author's).
+ * complete (none today: the OP Mainnet hold was lifted when the author sunset SP 3.2.2, 2026-11-29).
  */
 import { isAddress, type Address } from 'viem';
 import { optimism, optimismSepolia, sepolia } from 'viem/chains';
@@ -389,11 +389,12 @@ export function sp550NetworkPinProblems(network: Sp550Network, pins: Sp550FreshD
     return { problems, hold: sp550HoldFor(network) };
 }
 
-/** Chains whose 5.5.0 pins must not ship in a release even when complete, with the reason. */
-export const SP550_RELEASE_HOLDS: Record<number, string> = {
-    [optimism.id]:
-        'OP Mainnet SuperPaymaster-3.2.2 still holds an EntryPoint deposit and stake; repointing chain 10 waits for the author\'s migrate/sunset decision',
-};
+/**
+ * Chains whose 5.5.0 pins must not ship in a release even when complete, with the reason. Empty: the OP Mainnet hold
+ * (SuperPaymaster-3.2.2's EntryPoint deposit and stake) was lifted on 2026-11-29, when the author sunset 3.2.2 and
+ * withdrew its deposit.
+ */
+export const SP550_RELEASE_HOLDS: Record<number, string> = {};
 
 const ZERO = '0x0000000000000000000000000000000000000000';
 
@@ -471,6 +472,16 @@ export function requireSp550UpgradePins(
     pins = SP550_CUTOVER_PINS[chainId],
     opts: { allowRc?: boolean } = {},
 ): Sp550ValidatedPins<Sp550CutoverPins> {
+    // A non-integer id (e.g. the string "10" from an untyped caller) would match no entry below and fall through to the
+    // field-only rules; the old hold table caught it only because object keys coerce. Refuse it outright.
+    if (!Number.isSafeInteger(chainId)) throw new Error(`chain id ${String(chainId)} is not an integer`);
+    // A chain SP550_NETWORKS registers only as fresh (OP Mainnet, OP Sepolia) has no in-place upgrade: refuse
+    // upgrade-format pins for it, whatever the caller supplies. With the OP Mainnet hold lifted this is the only
+    // thing that stops chain 10 here. A chain with no entry at all keeps the field-level rules alone.
+    const hosts = Object.values(SP550_NETWORKS).filter((x) => x.chainId === chainId);
+    if (hosts.length && !hosts.some((x) => x.mode === 'upgrade')) {
+        throw new Error(`chain ${chainId} has no in-place SP 5.5.0 upgrade (SP550_NETWORKS registers it as a fresh deploy); validate it with requireSp550FreshDeployPins or by network`);
+    }
     const problems = sp550UpgradePinProblems(pins, opts);
     const hold = SP550_RELEASE_HOLDS[chainId];
     if (hold) problems.push(`release hold: ${hold}`);

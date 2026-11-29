@@ -53,7 +53,7 @@
 |---|---|---|---|
 | `sepolia` | 11155111 | 原地升级 5.4.2 → 5.5.0，proxy 不变（fork 演练也用它，anvil fork 的 chainId 不变） | `SP550_CUTOVER_PINS` |
 | `op-sepolia` | 11155420 | 全新部署整套 V5（链上是不带 proxy 的 SP 3.2.2） | `SP550_FRESH_DEPLOY_PINS` |
-| `op-mainnet` | 10 | 同上；另有发布暂停：3.2.2 的迁移或下线由作者决定 | `SP550_FRESH_DEPLOY_PINS` + `SP550_RELEASE_HOLDS` |
+| `op-mainnet` | 10 | 同上（原有的发布暂停已于 2026-11-29 解除：作者下线了 3.2.2） | `SP550_FRESH_DEPLOY_PINS` |
 
 全新部署必须用两个**不同的** RPC endpoint 读回（`--rpc2`）。只差尾斜杠或主机名大小写的，也算同一个 endpoint，直接 exit 2。两边在快照块上必须返回所要的那一块，块哈希格式合法且相同。此后每一次状态读取都在两边各读一次，包括 version、impl 槽、各项 wiring 和 code；两边不一致，就记成 `DIVERGE` 对象。它和任何值都不相等，包括另一个 `DIVERGE`，所以对应那项检查一定失败。每个已 pin 的地址，无论在顶层还是地址簿里，在每个 RPC 上的 code 都必须非空且相同。viem 的读调用只能按块号读，不能按块哈希读，所以全部读完以后，要在每个 RPC 上把快照块的哈希再取一次，必须和开头一致。读完时重组还没退回去，gate 就判失败。**已知限制（A→B→A 重组）：**如果在两次取哈希之间，链从 A 切到 B 又回到 A，两次哈希相同，这次重组就发现不了，因为读取并没有绑定块哈希。所以快照块**默认取 finalized 块**：在所有 RPC 报告的 finalized 块里取最低的那个。finalized 块不会再被重组，这个窗口也就不存在了。哪个 RPC 给不出 finalized 块（报错，或者没有块号），就在读状态之前 exit 2。正式读回必须用这个默认值，不要用“链头往前几块”。
 
@@ -78,7 +78,7 @@ pin 覆盖 SP 自己部署的整本地址簿，每个条目归谁由 `SP550_ADDR
 - `sp-optional`：要么 pin，要么列进 `absent`（SP 的 manifest 声明这条链上没部署）；两样都没有，就算问题。
 - `external`：EntryPoint、Chainlink、AirAccount/YAAA 这一类，包括 AirAccount 的 `agentRegistry`。它们不从 SP 的 manifest 取值，只核对 SP 自身的 wiring。
 
-OP Mainnet 的发布暂停只能通过改 `SP550_RELEASE_HOLDS` 来解除，没有任何参数能绕过去。
+按链的发布暂停只能通过改 `SP550_RELEASE_HOLDS` 来加上或解除（并存部署另有按名字的 `SP550_COEXIST_HOLDS`），没有任何参数能绕过去。OP Mainnet 原有的暂停已于 2026-11-29 解除，目前没有链处于暂停。
 
 校验逻辑在 `packages/core/src/sp550CutoverGate.ts`，脚本只是一层命令行包装。测试用模拟 RPC 覆盖了以下情况：
 - 同一个 endpoint 用了两次；
