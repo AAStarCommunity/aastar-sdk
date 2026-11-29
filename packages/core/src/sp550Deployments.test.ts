@@ -69,25 +69,22 @@ describe('SP 5.5.0 fresh-deploy pins fail closed', () => {
             for (const k of Object.keys(CANONICAL_ADDRESSES[id])) expect(SP550_ADDRESS_OWNER).toHaveProperty(k);
         }
     });
-    // OP Mainnet is the only chain-keyed fresh stack left (OP Sepolia hosts op-sepolia-rc8), so the unheld path is
-    // exercised there with its hold lifted for the test.
-    const withoutOpMainnetHold = <T>(fn: () => T): T => {
-        const saved = SP550_RELEASE_HOLDS[optimism.id];
-        delete SP550_RELEASE_HOLDS[optimism.id];
-        try { return fn(); } finally { SP550_RELEASE_HOLDS[optimism.id] = saved; }
-    };
+    // OP Mainnet is the only chain-keyed fresh stack left (OP Sepolia hosts op-sepolia-rc8).
     it('a complete set is returned when the chain has no hold', () => {
-        expect(withoutOpMainnetHold(() => requireSp550FreshDeployPins(optimism.id, FULL))).toBe(FULL);
+        expect(requireSp550FreshDeployPins(optimism.id, FULL)).toBe(FULL);
     });
     it('a chain that hosts a coexisting stack has no chain-keyed fresh stack: OP Sepolia (op-sepolia-rc8, FU-136)', () => {
         expect(() => requireSp550FreshDeployPins(optimismSepolia.id, FULL)).toThrow(/chain 11155420 has no chain-keyed fresh SP 5\.5\.0 stack/);
         expect(() => requireSp550FreshDeployPins(optimismSepolia.id, FULL, { allowRc: true })).toThrow(/no chain-keyed fresh SP 5\.5\.0 stack/);
     });
-    it('OP Mainnet stays held even with complete pins, and no option lifts the hold', () => {
-        expect(SP550_RELEASE_HOLDS[optimism.id]).toMatch(/3\.2\.2/);
-        expect(() => requireSp550FreshDeployPins(optimism.id, FULL)).toThrow(/release hold: .*migrate\/sunset/);
-        expect(() => requireSp550FreshDeployPins(optimism.id, FULL, { holds: {} } as any)).toThrow(/release hold/);
-        expect(() => requireSp550FreshDeployPins(optimism.id, FULL, { allowRc: true })).toThrow(/release hold/);
+    it('no chain is held (OP Mainnet lifted 2026-11-29); a hold still blocks complete pins, and no option lifts it', () => {
+        expect(SP550_RELEASE_HOLDS).toEqual({});
+        SP550_RELEASE_HOLDS[optimism.id] = 'held for test';
+        try {
+            expect(() => requireSp550FreshDeployPins(optimism.id, FULL)).toThrow(/release hold: held for test/);
+            expect(() => requireSp550FreshDeployPins(optimism.id, FULL, { holds: {} } as any)).toThrow(/release hold/);
+            expect(() => requireSp550FreshDeployPins(optimism.id, FULL, { allowRc: true })).toThrow(/release hold/);
+        } finally { delete SP550_RELEASE_HOLDS[optimism.id]; }
     });
     it('the required/optional split is pinned here, not derived from the table it checks', () => {
         // A hand-kept expectation on purpose: flipping a key between sp and sp-optional (or to
@@ -179,6 +176,19 @@ describe('requireSp550UpgradePins: the full upgrade rule set for consumers (Grok
         expect(requireSp550UpgradePins(11155111, UP, { allowRc: true })).toBe(UP);
         expect(requireSp550CutoverPins(11155111, UP, { allowRc: true })).toBe(UP);
     });
+    it('a fresh-only chain refuses a complete upgrade set: OP Mainnet with its hold lifted, and OP Sepolia (Codex c10hold M1)', () => {
+        for (const chainId of [optimism.id, optimismSepolia.id]) {
+            expect(() => requireSp550UpgradePins(chainId, UP, { allowRc: true })).toThrow(new RegExp(`chain ${chainId} has no in-place SP 5.5.0 upgrade`));
+            expect(() => requireSp550CutoverPins(chainId, UP, { allowRc: true })).toThrow(/no in-place SP 5\.5\.0 upgrade/);
+        }
+        expect(requireSp550UpgradePins(1, UP, { allowRc: true })).toBe(UP); // no entry: field rules only, as before
+    });
+    it('a chain id that is not an integer is refused by both, so "10" cannot slip past the fresh-only check (Codex c10hold r2)', () => {
+        for (const id of ['10', '11155420', 10.5, Number.NaN] as any[]) {
+            expect(() => requireSp550UpgradePins(id, UP, { allowRc: true })).toThrow(/is not an integer/);
+            expect(() => requireSp550CutoverPins(id, UP, { allowRc: true })).toThrow(/is not an integer/);
+        }
+    });
     it('a certified book entry without its codehash is refused by both', () => {
         const pins = { ...UP, codehashes: { ...UP.codehashes, 'addresses.registry': undefined } };
         expect(() => requireSp550CutoverPins(11155111, pins)).toThrow(/codehashes\.addresses\.registry: unpinned/);
@@ -205,10 +215,7 @@ describe('validated getters accept a DisclosureRegistry declared absent (author 
     };
     it('fresh', () => {
         const pins = drop(FULL);
-        const saved = SP550_RELEASE_HOLDS[optimism.id];
-        delete SP550_RELEASE_HOLDS[optimism.id];
-        let got;
-        try { got = requireSp550FreshDeployPins(optimism.id, pins); } finally { SP550_RELEASE_HOLDS[optimism.id] = saved; }
+        const got = requireSp550FreshDeployPins(optimism.id, pins);
         expect(got.disclosureRegistry).toBeUndefined();
         expect(got.absent).toContain('disclosureRegistry');
     });

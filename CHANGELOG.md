@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### SP 5.5.0: the OP Mainnet (chain 10) release hold is lifted
+
+- `SP550_RELEASE_HOLDS` is now empty. Its only entry held chain 10 because OP Mainnet SuperPaymaster-3.2.2 still had an
+  EntryPoint deposit and stake; the author sunset 3.2.2 and withdrew its deposit on 2026-11-29. The hold mechanism is
+  unchanged and still tested with an injected hold.
+- This pins nothing: `SP550_FRESH_DEPLOY_PINS[10]` stays empty, so a caller that validates the committed chain-10 5.5.0
+  pins still fails closed. The published `CANONICAL_ADDRESSES[10]` is unchanged and still names the 3.2.2 stack, as
+  before this change.
+- `requireSp550UpgradePins` (and its alias `requireSp550CutoverPins`) now refuses a chain that `SP550_NETWORKS`
+  registers only as a fresh deploy (OP Mainnet, OP Sepolia). The chain-10 hold used to be what stopped caller-supplied
+  upgrade-format pins for OP Mainnet; neither chain has an in-place upgrade. A chain with no entry keeps the
+  field-level rules alone.
+
 ### `op-sepolia-rc8` pins: the rc.8 rehearsal stack on OP Sepolia is pinned
 
 - `SP550_COEXIST_PINS['op-sepolia-rc8']` now holds SP's read-back of the OP Sepolia DeployLive (SP 99a38d8d, read-back

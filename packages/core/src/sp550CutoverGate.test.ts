@@ -346,11 +346,17 @@ describe('every pinned contract is held to its read-back runtime codehash (DSR 1
 });
 
 describe('SP 5.5.0 cutover gate: pins and holds', () => {
-    it('op-mainnet with a complete, consistent deployment still fails on the release hold', async () => {
+    it('op-mainnet with a complete, consistent deployment passes (hold lifted 2026-11-29), and fails on a hold alone', async () => {
         const m = deployment(optimism.id, 'fresh');
         const r = await runSp550CutoverGate({ network: 'op-mainnet', rpcs: twin(m), pins: m.pins });
-        expect(r.exitCode).toBe(1);
-        expect(r.results.filter((c) => !c.ok).map((c) => c.check)).toEqual(['no release hold on this chain']);
+        expect(r.results.filter((c) => !c.ok).map((c) => c.check)).toEqual([]);
+        expect(r.exitCode).toBe(0);
+        SP550_RELEASE_HOLDS[optimism.id] = 'held for test';
+        try {
+            const h = await runSp550CutoverGate({ network: 'op-mainnet', rpcs: twin(m), pins: m.pins });
+            expect(h.exitCode).toBe(1);
+            expect(h.results.filter((c) => !c.ok).map((c) => c.check)).toEqual(['no release hold on this chain']);
+        } finally { delete SP550_RELEASE_HOLDS[optimism.id]; }
     });
     it('the committed (empty) OP Sepolia pins fail closed against a perfect chain', async () => {
         const m = deployment(optimismSepolia.id, 'fresh');
@@ -851,7 +857,7 @@ describe('sepolia-rc8: a fresh stack coexisting with Sepolia 5.4.2 (DSR 2026-11-
             expect(sp550HoldFor('sepolia-rc8')).toBeUndefined();
             expect(sp550AddressSet('sepolia-rc8', m.pins).chainId).toBe(sepolia.id);
         } finally { delete SP550_RELEASE_HOLDS[sepolia.id]; }
-        expect(sp550HoldFor('op-mainnet')).toMatch(/3\.2\.2/);
+        expect(sp550HoldFor('op-mainnet')).toBeUndefined(); // lifted 2026-11-29
     });
 
     it('the overlay zeroes the shipped stack\'s history (timelockControllerLegacy), even when it is set (Codex r2 L4)', () => {
