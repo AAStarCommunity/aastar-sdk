@@ -52,6 +52,12 @@ function toNetworkId(chainId: number): `eip155:${number}` {
     return `eip155:${chainId}`;
 }
 
+/**
+ * Signs x402 payments and settles them. Integrators must not hand-build x402 envelopes or payment
+ * requirements — use {@link X402Client.createPayment}. On the eip-3009 path, `extra.name` and
+ * `extra.version` come from the asset's on-chain EIP-712 domain (OP Mainnet USDC is "USD Coin" / "2").
+ * A facilitator that defaults a missing name to "USDC" would verify a different domain.
+ */
 export class X402Client {
     private readonly actions;
     private readonly config: X402ClientConfig;
@@ -83,6 +89,9 @@ export class X402Client {
      *                 recipient = the facilitator and a DERIVED nonce `keccak256(abi.encode(payTo,maxFee,salt))`
      *                 that binds the final recipient (C-03). The facilitator submits `settleX402Payment`.
      * Returns a base64-encoded PaymentPayload ready for the PAYMENT-SIGNATURE header.
+     * Do not hand-build the envelope or its payment requirements. On the eip-3009 path, `extra.name`
+     * and `extra.version` are the asset's on-chain EIP-712 domain (OP Mainnet USDC is "USD Coin" / "2");
+     * a facilitator that defaults a missing name to "USDC" would verify a different domain.
      */
     async createPayment(params: X402PaymentParams): Promise<{
         payload: PaymentPayload;
@@ -210,6 +219,10 @@ export class X402Client {
 
     /**
      * Check if a nonce has been used.
+     *
+     * Known defect (aastar-sdk#484 R2): this passes the raw nonce to actions bound to `superPaymasterAddress`, but the
+     * X402Facilitator keys settlements by `keccak256(abi.encode(asset, from, nonce))`. It can therefore report `false`
+     * for a payment that was settled. Do not use a `false` from here to decide that a failed `/settle` may be retried.
      */
     async checkNonce(nonce: Hex): Promise<boolean> {
         return this.actions.x402SettlementNonces({ nonce });

@@ -1,5 +1,5 @@
 export { X402Client, type X402ClientConfig } from './X402Client.js';
-export { FacilitatorClient } from './facilitator.js';
+export { FacilitatorClient, type FacilitatorAttempt } from './facilitator.js';
 export {
     signX402PaymentAuthorization, deriveEip3009Nonce, X402_PAYMENT_AUTHORIZATION_TYPES, X402_FACILITATOR_DOMAIN, X402_PAYMENT_AUTHORIZATION_TYPE_STRING,
 } from './x402auth.js';
