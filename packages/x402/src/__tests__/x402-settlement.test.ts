@@ -118,12 +118,12 @@ describe('settleViaFacilitator carries the settlement extra into paymentRequirem
 describe('X402Client.createPayment — the asset domain comes from the chain (OP Mainnet USDC is "USD Coin")', () => {
   const OP_USDC = '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85' as Address;
   const OP_FACILITATOR = '0x000000000000000000000000000000000000fac1' as Address;
-  function opClient(extra: { tokenName?: string; tokenVersion?: string; chainId?: number } = {}) {
+  function opClient(extra: { tokenName?: string; tokenVersion?: string; chainId?: number; facilitator?: { url: string } } = {}) {
     const walletClient = createWalletClient({ account, chain: sepolia, transport: http('http://localhost:8545') });
     return new X402Client({
       publicClient: domainClient(10, 'USD Coin', '2'), walletClient, superPaymasterAddress: OP_FACILITATOR,
       chainId: extra.chainId ?? 10, facilitatorContract: OP_FACILITATOR,
-      tokenName: extra.tokenName, tokenVersion: extra.tokenVersion,
+      tokenName: extra.tokenName, tokenVersion: extra.tokenVersion, facilitator: extra.facilitator,
     });
   }
   const pay = (c: X402Client) => c.createPayment({
@@ -150,6 +150,67 @@ describe('X402Client.createPayment — the asset domain comes from the chain (OP
 
   it('a config chainId other than the RPC\'s throws', async () => {
     await expect(pay(opClient({ chainId: 11155420 }))).rejects.toThrow('config chainId 11155420');
+  });
+
+  it('posts the on-chain domain ("USD Coin" / "2") to settle and verify, even when server extra says "USDC" / "1"', async () => {
+    const c = opClient({ facilitator: { url: 'http://fac.test' } });
+    const { payload } = await pay(c);
+    const serverSaysUsdc = {
+      ...payload.accepted,
+      extra: { ...payload.accepted.extra, name: 'USDC', version: '1' },
+    };
+    const captured: Array<{ url: string; name?: string; version?: string }> = [];
+    const fetchMock = vi.fn(async (url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body);
+      captured.push({ url, name: body.paymentRequirements.extra.name, version: body.paymentRequirements.extra.version });
+      return { ok: true, json: async () => ({ isValid: true, success: true, transaction: '0xabc' }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await c.settleViaFacilitator(payload); // no requirements
+      await c.verifyViaFacilitator(payload);
+      await c.settleViaFacilitator(payload, serverSaysUsdc);
+      await c.verifyViaFacilitator(payload, serverSaysUsdc);
+      expect(captured.map((call) => call.url)).toEqual([
+        'http://fac.test/settle', 'http://fac.test/verify', 'http://fac.test/settle', 'http://fac.test/verify',
+      ]);
+      for (const call of captured) {
+        expect(call.name).toBe('USD Coin'); // signed on-chain domain wins over a server extra of "USDC"
+        expect(call.version).toBe('2');
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('extra.name / extra.version follow whatever domain the chain reports (not a hardcoded "USD Coin" / "2")', async () => {
+    const walletClient = createWalletClient({ account, chain: sepolia, transport: http('http://localhost:8545') });
+    const c = new X402Client({
+      publicClient: domainClient(10, 'Bridged USDC', '1'), walletClient, superPaymasterAddress: OP_FACILITATOR,
+      chainId: 10, facilitatorContract: OP_FACILITATOR,
+    });
+    const { payload } = await pay(c);
+    expect(payload.accepted.extra.name).toBe('Bridged USDC');
+    expect(payload.accepted.extra.version).toBe('1');
+    // and on the wire: both public HTTP methods send this domain, not a hardcoded one
+    const wired = new X402Client({
+      publicClient: domainClient(10, 'Bridged USDC', '1'), walletClient, superPaymasterAddress: OP_FACILITATOR,
+      chainId: 10, facilitatorContract: OP_FACILITATOR, facilitator: { url: 'http://fac.test' },
+    });
+    const { payload: p2 } = await pay(wired);
+    const sent: Array<{ name?: string; version?: string }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, init: { body: string }) => {
+      const b = JSON.parse(init.body);
+      sent.push({ name: b.paymentRequirements.extra.name, version: b.paymentRequirements.extra.version });
+      return new Response(JSON.stringify({ isValid: true, success: true, transaction: '0xabc' }), { status: 200 });
+    }));
+    try {
+      await wired.verifyViaFacilitator(p2);
+      await wired.settleViaFacilitator(p2, { ...p2.accepted, extra: { ...p2.accepted.extra, name: 'USD Coin', version: '2' } });
+      expect(sent).toEqual([{ name: 'Bridged USDC', version: '1' }, { name: 'Bridged USDC', version: '1' }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

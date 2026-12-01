@@ -21,7 +21,9 @@ export interface X402FacilitatorEnv {
 export const DEFAULT_X402_FACILITATORS: Readonly<Record<number, X402FacilitatorEnv>> = {
   // Sepolia — X402Facilitator v5.4.1 (X402Facilitator-1.0.0), proven on-chain via settleX402PaymentDirect.
   // Hosted facilitator services run on the AAStar DVT nodes (YetAnotherAA-Validator#130, x402-facilitator
-  // module). Load-balanced + fail over on 5xx — each node has its own operator (all approvedFacilitators).
+  // module). Each node has its own operator (all approvedFacilitators). Pass `urls: getX402FacilitatorUrls(chainId)`
+  // to FacilitatorClient: /verify and /supported try the URLs in order (network error / 5xx → next); /settle goes
+  // to the first URL only and is never retried on another (see FacilitatorClient). Not load-balanced.
   11155111: {
     chainId: 11155111,
     contract: '0xfe1DB01e1d6622e722B92ed5993af61325DB92aF',
