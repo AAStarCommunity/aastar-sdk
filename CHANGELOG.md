@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### `sp550-live-e2e`: an approved live signer for OP Mainnet (chain 10)
+
+- `SP550_LIVE_APPROVED_SIGNERS[10]` = `0x8f4bE1bAf8AF775d3c033C10FCd2918019E0DdBA`, the author's new deployer, named by
+  the author on 2026-11-29 for the op-mainnet-rc8 paper cells. Until now a live run on chain 10 refused with "no approved
+  signer for chain 10". The Sepolia / OP Sepolia owner `0x51Ac…b8A3` is not approved on chain 10 (asserted).
+- The row is chain-wide: it approves this EOA for every chain-10 deployment the resolver accepts (today only
+  `op-mainnet`), not for one entry.
+- This adds one signer EOA and no deployment pins, and lifts no hold: the gate still refuses chain 10 until it has
+  complete pins and no release hold applies.
+
 ### SP 5.5.0: the OP Mainnet (chain 10) release hold is lifted
 
 - `SP550_RELEASE_HOLDS` is now empty. Its only entry held chain 10 because OP Mainnet SuperPaymaster-3.2.2 still had an
