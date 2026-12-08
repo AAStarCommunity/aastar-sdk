@@ -69,6 +69,11 @@ describe('FacilitatorClient config', () => {
         expect(() => new FacilitatorClient({} as any)).toThrow('provide either');
         expect(() => new FacilitatorClient({ urls: [] })).toThrow('at least one');
     });
+    it('refuses a urls value that is not an array', () => {
+        for (const urls of [{}, 42, { length: -1 }]) {
+            expect(() => new FacilitatorClient({ urls } as any)).toThrow('FacilitatorConfig: urls must be an array');
+        }
+    });
     it('refuses a base URL with a query or fragment, a non-http(s) URL, and a malformed one', () => {
         expect(() => new FacilitatorClient({ url: `${U1}?route=settle` })).toThrow('url may not carry a query or fragment');
         expect(() => new FacilitatorClient({ urls: [U1, `${U2}#frag`] })).toThrow('urls[1] may not carry a query or fragment');
@@ -104,6 +109,12 @@ describe('FacilitatorClient /verify and /supported fail over in order', () => {
             expect(calls).toHaveLength(2);
         }
     });
+    it('verify: a readable 200 with isValid false is returned as is and does not call the next URL', async () => {
+        const answer = { isValid: false, invalidReason: 'insufficient_funds', payer: '0x2222222222222222222222222222222222222222' };
+        const { calls } = stub(new Response(JSON.stringify(answer), { status: 200 }), okVerify());
+        await expect(new FacilitatorClient({ urls: [U1, U2] }).verify(payload, requirements)).resolves.toEqual(answer);
+        expect(calls.map((c) => c.url)).toEqual([`${U1}/verify`]);
+    });
     it('verify: a 2xx with an unreadable body → next URL', async () => {
         const { calls } = stub(badJson(), okVerify());
         await expect(new FacilitatorClient({ urls: [U1, U2] }).verify(payload, requirements)).resolves.toEqual({ isValid: true });
@@ -120,6 +131,14 @@ describe('FacilitatorClient /verify and /supported fail over in order', () => {
         const { calls } = stub(status(502), okSupported());
         await new FacilitatorClient({ urls: [U1, U2] }).supported();
         expect(calls.map((c) => [c.url, c.init.method])).toEqual([[`${U1}/supported`, 'GET'], [`${U2}/supported`, 'GET']]);
+    });
+    it('all URLs failing: a TypeError whose code is on cause (one level) names that code, not TypeError', async () => {
+        const cause = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:443'), { code: 'ECONNREFUSED' });
+        const e1 = new TypeError('fetch failed', { cause });
+        stub(e1, status(500));
+        const err = await new FacilitatorClient({ urls: [U1, U2] }).verify(payload, requirements).catch((e) => e);
+        expect(err.message).toBe('Facilitator /verify failed: all 2 URLs failed: dvt1.example.com: ECONNREFUSED; dvt2.example.com: 500');
+        expect(err.message).not.toContain('TypeError');
     });
     it('all URLs failing: one error listing every host, with the causes', async () => {
         const e1 = codedError('ECONNREFUSED');
@@ -166,6 +185,12 @@ describe('FacilitatorClient /settle: one SDK fetch call, to the first URL only, 
     });
     it('a 2xx with an unreadable body is final, names the host and keeps the warning', async () => {
         await expectOnce(badJson(), /200 with an unreadable body .*may already have been submitted by dvt1\.example\.com/);
+    });
+    it('a readable 200 with success false is returned as is, from the first URL only', async () => {
+        const answer = { success: false, errorReason: 'invalid_signature', network: 'eip155:11155111' };
+        const { calls } = stub(new Response(JSON.stringify(answer), { status: 200 }), okSettle());
+        await expect(new FacilitatorClient({ urls: [U1, U2] }).settle(payload, requirements)).resolves.toEqual(answer);
+        expect(calls.map((c) => c.url)).toEqual([`${U1}/settle`]);
     });
     it('success returns the first URL\'s answer', async () => {
         const { calls } = stub(okSettle());
