@@ -31,7 +31,7 @@ import { createRequire } from 'module';
 
 
 // Use SDK APIs
-import { loadGaslessNetworkConfig, assertGaslessNetworkConfig, assertContractsDeployed, type GaslessNetworkConfig } from '../tests/regression/config.js';
+import { loadGaslessNetworkConfig, assertGaslessNetworkConfig, type GaslessNetworkConfig } from '../tests/regression/config.js';
 import { 
     createEndUserClient,
     SuperPaymasterClient,
@@ -360,12 +360,6 @@ async function randomDelay(minMs: number = 20_000, maxMs: number = 30_000): Prom
 
 export async function runGaslessDataCollection(config: GaslessNetworkConfig, networkName: string = 'op-mainnet') {
     await assertGaslessNetworkConfig(config); // also when called directly, not through loadGaslessNetworkConfig
-    // The contracts the discovery and the UserOps use must exist before anything else happens (output file, gas wait,
-    // keystore decryption): the discovery fallbacks would otherwise put a zero address into the paymaster field, the
-    // gas token and the call target.
-    assertContractsDeployed(config.contracts,
-        ['superPaymaster', 'registry', 'paymasterFactory', 'paymasterV4Impl', 'aPNTs', 'entryPoint', 'simpleAccountFactory'],
-        `${networkName} contracts`);
     const args = process.argv.slice(2);
     const getArg = (key: string) => {
         const i = args.indexOf(key);
@@ -1065,5 +1059,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     let network = 'op-mainnet'; 
     const networkArg = args.find(arg => arg.startsWith('--network'));
     if (networkArg) network = networkArg.includes('=') ? networkArg.split('=')[1] : args[args.indexOf('--network') + 1];
-    loadGaslessNetworkConfig(network as any).then((config) => runGaslessDataCollection(config, network)).catch((e) => { console.error(e); process.exitCode = 1; });
+    loadGaslessNetworkConfig(network as any).then((config) => runGaslessDataCollection(config, network)).catch(console.error);
 }

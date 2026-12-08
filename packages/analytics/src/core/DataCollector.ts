@@ -61,18 +61,13 @@ type HistoricalRead = { value: bigint | undefined; retryable: boolean };
 
 /**
  * Explicit address, or the chain's canonical SuperPaymaster.
- * Throws when the chain has no canonical entry, when the canonical entry is the zero address
- * (the book's "not deployed"), and no address was passed.
+ * Throws when the chain has no canonical entry and no address was passed.
  */
 export function resolveSuperPaymasterAddress(chain: Chain, explicit?: string): string {
   if (explicit) return explicit;
   const canonical = getCanonicalAddresses(chain.id)?.superPaymaster;
-  if (!canonical || canonical === zeroAddress) {
-    // Chain 10's canonical SuperPaymaster is zero since SP 3.2.2 was sunset there (2026-11-29).
-    const sunsetNote = chain.id === 10
-      ? ' Reading OP Mainnet\'s sunset SP 3.2.2 history needs its address passed explicitly.'
-      : '';
-    throw new Error(`No canonical SuperPaymaster for chain ${chain.id} (${chain.name}). Pass superPaymasterAddress.${sunsetNote}`);
+  if (!canonical) {
+    throw new Error(`No canonical SuperPaymaster for chain ${chain.id} (${chain.name}). Pass superPaymasterAddress.`);
   }
   return canonical;
 }

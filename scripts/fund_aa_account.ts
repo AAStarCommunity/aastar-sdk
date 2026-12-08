@@ -35,8 +35,6 @@ import {
 } from 'viem';
 import { optimism } from 'viem/chains';
 import * as dotenv from 'dotenv';
-import { CANONICAL_ADDRESSES } from '../packages/core/src/addresses.js';
-import { requireDeployedAddress } from '../packages/core/src/sp550Deployments.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -55,16 +53,13 @@ const GTOKEN_AMOUNT  = parseEther(arg('gtoken') || '100');
 const APNTS_AMOUNT   = parseEther(arg('apnts')  || '100');
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Contract addresses (from the op-mainnet canonical book, CANONICAL_ADDRESSES[10]).
-// Every SP-owned chain-10 key is zero until SP 5.5.0 is pinned there, so
-// requireDeployedAddress refuses here rather than funding the zero address.
+// Contract addresses (from config.op-mainnet.json)
 // ─────────────────────────────────────────────────────────────────────────────
-const OP_MAINNET_BOOK = CANONICAL_ADDRESSES[10] as unknown as Record<string, unknown>;
 const CONTRACTS = {
-    GTOKEN:   requireDeployedAddress(OP_MAINNET_BOOK, 'gToken', 'op-mainnet canonical book'),
-    APNTS:    requireDeployedAddress(OP_MAINNET_BOOK, 'aPNTs', 'op-mainnet canonical book'),
-    SBT:      requireDeployedAddress(OP_MAINNET_BOOK, 'sbt', 'op-mainnet canonical book'),
-    REGISTRY: requireDeployedAddress(OP_MAINNET_BOOK, 'registry', 'op-mainnet canonical book'),
+    GTOKEN:   '0x8d6Fe002dDacCcFBD377F684EC1825f2E1ab7ef6' as Address,
+    APNTS:    '0x0B41C78081B5A141eb4C3C7E7FD8E58A7Bde553B' as Address,
+    SBT:      '0x28eBFc5fc03B1d7648254AbF1C7B39DbFdef1a94' as Address,
+    REGISTRY: '0x997686219F31405503D32728B1f094F115EF24e7' as Address,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

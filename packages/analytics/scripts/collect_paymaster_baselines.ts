@@ -594,16 +594,6 @@ async function main() {
         return;
     }
 
-    // Past the enrichment branch (which reads receipts by hash and needs neither address), the EntryPoint and the
-    // paymaster select which operations count. A zero address means "not deployed" in a contracts config (OP Mainnet's
-    // SP 3.2.2 was sunset and its entries zeroed); as a paymaster topic it would select unsponsored operations as
-    // sponsored, so it is refused before any RPC.
-    for (const [name, a] of [['--entrypoint', entryPoint], ['--paymaster', paymaster]] as const) {
-        if (/^0x0{40}$/i.test(a)) {
-            throw new Error(`Zero address for ${name}: this contract is not deployed in the selected config; pass ${name} explicitly (for OP Mainnet SP 3.2.2 history, its historical address)`);
-        }
-    }
-
     if (!rpcUrl) throw new Error('Missing rpc url');
     if (creditMode !== 'any' && creditMode !== 'credit' && creditMode !== 'non-credit') {
         throw new Error(`Invalid --credit-mode: ${creditMode}`);
