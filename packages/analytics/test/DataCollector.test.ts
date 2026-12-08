@@ -17,9 +17,9 @@ import {
     type Hex,
     type PublicClient,
 } from 'viem';
-import { mainnet, sepolia } from 'viem/chains';
+import { mainnet, optimism, sepolia } from 'viem/chains';
 import { getCanonicalAddresses, SuperPaymasterABI, xPNTsTokenABI } from '@aastar/core';
-import { DataCollector } from '../src/core/DataCollector';
+import { DataCollector, resolveSuperPaymasterAddress } from '../src/core/DataCollector';
 import { CostCalculator } from '../src/core/CostCalculator';
 import { readAnalyzeOverrides, TransactionAnalyzer } from '../src/analyzers/TransactionAnalyzer';
 
@@ -763,5 +763,21 @@ describe('TransactionAnalyzer deployment address', () => {
             superPaymasterAddress: '0x09DF0d2e3722EC0e401fE3819E64278a42ae4DE9',
             paymasterAllowlist: [FOREIGN, '0x09DF0d2e3722EC0e401fE3819E64278a42ae4DE9'],
         });
+    });
+});
+
+describe('resolveSuperPaymasterAddress', () => {
+    it('still resolves a chain with a canonical SuperPaymaster (Sepolia)', () => {
+        expect(resolveSuperPaymasterAddress(sepolia)).toBe(getCanonicalAddresses(sepolia.id)!.superPaymaster);
+    });
+
+    it('throws for chain 10, whose canonical superPaymaster is zero since the SP 3.2.2 sunset', () => {
+        expect(() => resolveSuperPaymasterAddress(optimism)).toThrow(/No canonical SuperPaymaster for chain 10/);
+        expect(() => resolveSuperPaymasterAddress(optimism)).toThrow(/sunset SP 3\.2\.2 history needs its address passed explicitly/);
+    });
+
+    it('returns an explicit address for chain 10 (e.g. the sunset 3.2.2 contract, for history reads)', () => {
+        const history = '0xA2c9A6e95f19f5D2a364CBCbB5f0b32B1B4d140E';
+        expect(resolveSuperPaymasterAddress(optimism, history)).toBe(history);
     });
 });

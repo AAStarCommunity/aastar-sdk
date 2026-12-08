@@ -15,26 +15,36 @@ import type { Address } from 'viem';
 import { optimism, sepolia, optimismSepolia } from 'viem/chains';
 
 export const CANONICAL_ADDRESSES = {
-  // --- Optimism (Chain ID: 10) ---
+  /*
+   * Optimism (Chain ID: 10). SuperPaymaster 3.2.2 on this chain was sunset on 2026-11-29 (its
+   * EntryPoint deposit was withdrawn), and its addresses are no longer the default: every SP-owned
+   * key below is the zero address until SP 5.5.0 is deployed and operational, and is then filled
+   * from the two-RPC read-back by `sp550-pin-fill --write --network op-mainnet`. Meanwhile the
+   * rc.8 paper stack is selected by network name (a coexisting `op-mainnet-rc8` entry, added to
+   * SP550_NETWORKS once its read-back arrives), not through this book. The 3.2.2 SuperPaymaster
+   * contract (deployed directly, no proxy) was 0xA2c9A6e95f19f5D2a364CBCbB5f0b32B1B4d140E, for
+   * reading its history only. The retired stack's addresses stay forbidden to a coexisting stack
+   * through SP550_RETIRED_STACK_ADDRESSES.
+   */
   10: {
-    registry: "0x997686219F31405503D32728B1f094F115EF24e7",
-    gToken: "0x8d6Fe002dDacCcFBD377F684EC1825f2E1ab7ef6",
-    staking: "0x7A1216C2d814D2389698C64eD23AA1aA9Eb6343E",
-    sbt: "0x28eBFc5fc03B1d7648254AbF1C7B39DbFdef1a94",
-    reputationSystem: "0xA9560898dC0eE4F9Ed3F1db17dbf74dE65e925c2",
-    superPaymaster: "0xA2c9A6e95f19f5D2a364CBCbB5f0b32B1B4d140E",
-    paymasterFactory: "0x58A7F6E44a57028A255794119F8b37124c9a7eB8",
-    paymasterV4: "0x67a70a578E142b950987081e7016906ae4F56Df4",  // = aPNTsPaymasterV4 (AAStar Community PM, Jason)
-    paymasterV4Impl: "0xc4dd13F7825409EEC13FBCBdD9D8f6d618207cca",
+    registry: "0x0000000000000000000000000000000000000000",
+    gToken: "0x0000000000000000000000000000000000000000",
+    staking: "0x0000000000000000000000000000000000000000",
+    sbt: "0x0000000000000000000000000000000000000000",
+    reputationSystem: "0x0000000000000000000000000000000000000000",
+    superPaymaster: "0x0000000000000000000000000000000000000000",
+    paymasterFactory: "0x0000000000000000000000000000000000000000",
+    paymasterV4: "0x0000000000000000000000000000000000000000",
+    paymasterV4Impl: "0x0000000000000000000000000000000000000000",
     // Official community PaymasterV4 instances (one per community, each backed by its own points token).
-    aPNTsPaymasterV4: "0x67a70a578E142b950987081e7016906ae4F56Df4",  // AAStar community → aPNTs
+    aPNTsPaymasterV4: "0x0000000000000000000000000000000000000000",
     PNTsPaymasterV4: "0x0000000000000000000000000000000000000000",   // Mycelium (Anni) → pnts; not deployed on this chain
-    xPNTsFactory: "0x864971a26384d9DCC7115f0bBC428e2623F28b6e",
-    blsAggregator: "0x1C305372ecc5a36CBef1FA371392234bCD55eB19",
-    blsValidator: "0xA88ADec5A8dc422B57488272d5aD5913d728942A",
-    dvtValidator: "0x31Ede6454a56293f7cf2323CA5d5F9a6230558Fb",
+    xPNTsFactory: "0x0000000000000000000000000000000000000000",
+    blsAggregator: "0x0000000000000000000000000000000000000000",
+    blsValidator: "0x0000000000000000000000000000000000000000",
+    dvtValidator: "0x0000000000000000000000000000000000000000",
     entryPoint: "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
-    aPNTs: "0x0B41C78081B5A141eb4C3C7E7FD8E58A7Bde553B",
+    aPNTs: "0x0000000000000000000000000000000000000000",
     priceFeed: "0x13e3Ee699D1909E989722E753853AE30b17e08c5",
     simpleAccountFactory: "0x91E60e0613810449d098b0b5Ec8b51A0FE8c8985",
     microPaymentChannel: "0x0000000000000000000000000000000000000000",

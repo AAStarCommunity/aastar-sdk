@@ -264,6 +264,19 @@ export async function loadGaslessNetworkConfig(network: NetworkName, o: GaslessL
  * config by hand (`{ ...loadNetworkConfig('op-mainnet'), maxUserOpCostWei: undefined }`) is refused there too: the RPC
  * must report the config's chain, and outside TEST_CHAIN_IDS the ceiling must be a positive bigint.
  */
+/**
+ * Throw unless every named contract of a network config is a non-zero address. A zero entry means "not deployed"
+ * (OP Mainnet's SP 3.2.2 was sunset and its config zeroed); a runner that encodes it into a UserOp, its paymaster
+ * field or a calldata argument would send against nothing.
+ */
+export function assertContractsDeployed<T extends object>(contracts: T, keys: readonly (keyof T & string)[], label: string): void {
+    const bad = keys.filter((k) => {
+        const v: unknown = contracts[k];
+        return typeof v !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(v) || /^0x0{40}$/i.test(v);
+    });
+    if (bad.length) throw new Error(`${label}: not deployed in this config (zero or missing): ${bad.join(', ')}; refusing before any account deployment or UserOp`);
+}
+
 export async function assertGaslessNetworkConfig(config: GaslessNetworkConfig, o: { read?: ChainIdReader; checkConfiguredBundler?: boolean } = {}): Promise<void> {
     const bundler = o.checkConfiguredBundler === false ? undefined : (config.bundlerUrl || undefined);
     const chainId = await reportedChainId(config.rpcUrl, bundler, config.chain.id, o.read ?? readChainIdOverRpc);
