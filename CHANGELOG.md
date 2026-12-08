@@ -47,6 +47,13 @@ All notable changes to this project will be documented in this file.
 - Breaking for callers: code that relied on the chain-10 defaults must pass the contract addresses explicitly for now
   (e.g. the sunset 3.2.2 contract for history reads); once 5.5.0 is pinned, the book is filled line by line again.
 
+### `@aastar/x402`: follow-ups from the #485 review
+
+- Tests: a readable `/verify` 200 with `isValid: false` is returned as that object and does not call the next URL; a readable `/settle` 200 with `success: false` is returned as that object from `urls[0]` only.
+- The constructor throws `FacilitatorConfig: urls must be an array` when `urls` is given and is not an array.
+- A thrown error with no string `code` is described by `cause.code` one level down, so a Node `TypeError: fetch failed` (`cause.code = 'ECONNREFUSED'`) shows up as `ECONNREFUSED` in the all-failed message.
+- A `/verify` that passes on `urls[1]` does not mean `/settle` will succeed: `/settle` goes to `urls[0]` only, so while `urls[0]` is down verify can pass and settle fail. Do not release goods on verify alone. The `urls` docs also note that an unreadable 2xx fails over. The exclusive union means `interface X extends FacilitatorConfig` no longer compiles; use a type intersection instead.
+
 ### `@aastar/x402`: facilitator URL failover for reads; one `/settle` call, never failed over (#484 R6, R4)
 
 - `FacilitatorConfig` takes exactly one of `url` or `urls` (an ordered list).

@@ -165,7 +165,9 @@ export type FacilitatorConfig = (
     | {
         /**
          * Facilitator base URLs, tried in order on every request (no load-balancing). /verify and /supported move
-         * to the next URL on a network error or a 5xx; /settle uses the first URL only. Must not be empty.
+         * to the next URL on a network error, a 5xx, or an unreadable 2xx; /settle uses the first URL only. A /verify
+         * that passes on urls[1] does not mean /settle will succeed: /settle goes to urls[0] only, so while urls[0] is
+         * down, verify can pass and settle fail — do not release goods on verify alone. Must not be empty.
          */
         urls: readonly string[];
         url?: never;
