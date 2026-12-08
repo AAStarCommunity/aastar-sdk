@@ -17,10 +17,20 @@ function hostOf(url: string): string {
     }
 }
 
-/** Short detail for a thrown error: its `code` when it has one, else its name or message. */
+/** A string `code` on an error-like value, or undefined. */
+function stringCode(value: unknown): string | undefined {
+    if (typeof value !== 'object' || value === null) return undefined;
+    const code = (value as { code?: unknown }).code;
+    return typeof code === 'string' ? code : undefined;
+}
+
+/**
+ * Short detail for a thrown error: its string `code`, else `cause.code` one level down (Node's `fetch` throws
+ * `TypeError: fetch failed` with the syscall code on `cause`), else its name or message.
+ */
 function describeError(err: unknown): string {
-    const code = (err as { code?: unknown } | null)?.code;
-    if (typeof code === 'string') return code;
+    const code = stringCode(err) ?? (typeof err === 'object' && err !== null ? stringCode((err as { cause?: unknown }).cause) : undefined);
+    if (code !== undefined) return code;
     if (err instanceof Error) return err.name === 'Error' ? err.message : err.name;
     return String(err);
 }
@@ -72,7 +82,9 @@ function discardBody(resp: Response): void {
  *   URL. A generic `fetch` cannot prove that a failed request never reached the node, and a settle that did reach it
  *   may already be on chain. (Inside that one call, undici replays the request once on HTTP 421; the SDK cannot see
  *   or stop that. The settlement nonce is single-use on-chain, so a replay cannot pay twice.) Retrying is the
- *   caller's decision, after checking the chain.
+ *   caller's decision, after checking the chain. A `/verify` that passes on `urls[1]` does not mean `/settle` will
+ *   succeed: `/settle` goes to `urls[0]` only, so while `urls[0]` is down verify can pass and settle fail — do not
+ *   release goods on verify alone.
  *
  * This client sets `redirect: 'error'` on its requests: a redirect can forward the signed payload, and possibly the
  * auth headers, to another origin before the SDK sees a response.
@@ -102,6 +114,7 @@ export class FacilitatorClient {
         if (url !== undefined) {
             this.urls = [normalizeBaseUrl(url, 'url')];
         } else if (urls !== undefined) {
+            if (!Array.isArray(urls)) throw new Error('FacilitatorConfig: urls must be an array');
             if (urls.length === 0) throw new Error('FacilitatorConfig: `urls` must contain at least one URL');
             // An index loop, not map(): map() skips holes in a sparse array, which would leave `undefined` as a URL.
             const out: string[] = [];
