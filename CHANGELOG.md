@@ -4,6 +4,53 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### `@aastar/x402`: facilitator URL failover for reads; one `/settle` call, never failed over (#484 R6, R4)
+
+- `FacilitatorConfig` takes exactly one of `url` or `urls` (an ordered list).
+  - The type rejects both or neither, and the constructor also checks this at runtime.
+  - An empty `urls` throws.
+  - A base URL must be http(s), with no embedded credentials, no query, no fragment and no surrounding whitespace.
+    The endpoint is appended to the path, so a query would swallow it and send the request to the base route.
+  - Every position of `urls` is checked, including the holes of a sparse array.
+  - The stored URL is rebuilt from its parsed form.
+  - Errors name the field (`url`, `urls[i]`), never its value.
+  - Code that read `config.url` as a definite `string` must now narrow it.
+- `/verify` and `/supported` try the URLs in order; they are not load-balanced.
+  - Moves to the next URL on: a network error, a 5xx, or a 2xx whose body cannot be read. An unread 5xx body is
+    cancelled without being awaited.
+  - A 4xx is final. Its message names the host and the earlier attempts.
+  - When every URL fails, the message lists each host.
+  - Every error the read path itself raises carries `cause`, the list of attempts (`FacilitatorAttempt`: host,
+    status and/or error). An auth-hook error is the exception: it propagates as is.
+  - Not validated (inherited): a 2xx body is returned as parsed JSON without checking its fields, so `{}` ends read
+    failover. A body that never completes holds the call, because there is no read deadline.
+- `/settle` makes one `fetch` call, to the first URL only. The SDK never retries it and never sends it to another URL.
+  - Why: a generic `fetch` cannot prove that a failed request never reached the node (Codex: redirects, and error
+    codes say nothing about which hop failed). A settle that reached the node may already be on chain.
+  - A network error, a non-2xx status, or an unreadable 2xx body throws an error that names the host and says to check
+    the chain before retrying. The network and body errors carry the original exception as `cause`.
+  - `X402Client.checkNonce` cannot be used for that check yet. It passes the raw nonce to the SuperPaymaster-bound
+    actions, while the contract keys settlements by `keccak256(asset, from, nonce)` on the X402Facilitator. A `false`
+    from it does not mean the payment is unsettled. Its JSDoc now says so; the fix is #484 R2.
+  - A readable answer, including `success: false`, is returned as is.
+- Requests and auth:
+  - `FacilitatorClient` sets `redirect: 'error'`, so a redirect cannot carry the signed payload or the auth headers to
+    another origin.
+  - Auth headers are built afresh for each attempt.
+  - The auth hook now also receives the request `url`, so credentials can be chosen per destination. A hook that
+    returns one credential for every call sends it to each configured URL that is contacted.
+  - An auth-hook error propagates as the same object. No request is made for that attempt, and no later URL is tried.
+- Known limit: inside one `fetch` call, undici replays the request once on HTTP 421. This was already true before
+  this change, and the SDK cannot see it or stop it. The settlement nonce is single-use on-chain, so a replayed settle
+  cannot pay twice; it can still cost a second submission attempt.
+- The comment on `DEFAULT_X402_FACILITATORS` claimed "load-balanced + fail over on 5xx", which was never implemented.
+  It now describes the real behaviour. Pass `urls: getX402FacilitatorUrls(chainId)` to get read failover.
+- Tests:
+  - The `/settle` and `/verify` bodies carry `extra.name` / `extra.version` from the asset's on-chain domain ("USD Coin"
+    / "2" for OP Mainnet USDC), even when the server's requirements say "USDC".
+  - A second domain, sent through both HTTP methods, shows the values are not hardcoded.
+- `X402Client` JSDoc tells integrators not to hand-build envelopes.
+
 ### `sp550-live-e2e`: an approved live signer for OP Mainnet (chain 10)
 
 - `SP550_LIVE_APPROVED_SIGNERS[10]` = `0x8f4bE1bAf8AF775d3c033C10FCd2918019E0DdBA`, the author's new deployer, named by

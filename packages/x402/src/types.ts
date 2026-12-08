@@ -155,14 +155,29 @@ export type X402PaymentParams = {
     salt?: Hex;
 };
 
-/** Facilitator client configuration */
-export type FacilitatorConfig = {
-    url: string;
+/** Facilitator client configuration: exactly one of `url` / `urls`. */
+export type FacilitatorConfig = (
+    | {
+        /** Single facilitator base URL. */
+        url: string;
+        urls?: never;
+    }
+    | {
+        /**
+         * Facilitator base URLs, tried in order on every request (no load-balancing). /verify and /supported move
+         * to the next URL on a network error or a 5xx; /settle uses the first URL only. Must not be empty.
+         */
+        urls: readonly string[];
+        url?: never;
+    }
+) & {
     /**
      * Per-request auth headers (stateless, no prior round-trip). Receives the endpoint + the exact
      * raw request body so it can sign it (e.g. the §4 HMAC over `${timestamp}.${rawBody}`). Use
-     * {@link createX402AuthHeaders} for the DVT facilitator's HMAC scheme. Return `{}` for no auth.
+     * {@link createX402AuthHeaders} for the DVT facilitator's HMAC scheme. Return `{}` for no auth. `url` is the full
+     * request URL of this attempt (FacilitatorClient always sets it; optional only so existing direct callers of a hook
+     * still type-check), so a credential can be chosen per destination when several `urls` are configured.
      */
-    createAuthHeaders?: (ctx: { endpoint: 'verify' | 'settle' | 'supported'; body: string })
+    createAuthHeaders?: (ctx: { endpoint: 'verify' | 'settle' | 'supported'; body: string; url?: string })
         => Promise<Record<string, string>> | Record<string, string>;
 };
