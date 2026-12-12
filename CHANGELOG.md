@@ -40,6 +40,23 @@ them.
 - Breaking for callers: code that relied on the chain-10 defaults must pass the contract addresses explicitly for now,
   for example the sunset 3.2.2 contract for history reads. Once 5.5.0 is pinned, the book is filled again line by line.
 
+### Scripts refuse a zero contract address before they send or select anything (OP Mainnet prep)
+
+A zero entry in a contracts config means "not deployed". The chain-10 address book is about to zero the sunset SP 3.2.2
+stack, and these paths would have treated zero as a real contract.
+
+- `packages/analytics/scripts/collect_paymaster_baselines.ts` refuses a zero EntryPoint or paymaster before any RPC.
+  As a paymaster topic, zero would have selected unsponsored operations as sponsored. The `--enrich-receipt-gas` mode
+  uses neither address and is unaffected.
+- `scripts/l4-gasless-op-mainnet.ts` checks the contracts its discovery and its UserOps use at runner entry
+  (`assertContractsDeployed`, new in `tests/regression/config.ts`). This happens before the output file, the gas wait,
+  keystore decryption, any account lookup, deployment or UserOp. A failed run now exits non-zero; before, the error was
+  logged and the run exited 0.
+- `scripts/fund_aa_account.ts` reads GTOKEN, APNTS, SBT and REGISTRY from `CANONICAL_ADDRESSES[10]` through
+  `requireDeployedAddress` instead of hardcoding them, so a zero entry refuses.
+- Tests: `scripts/op-mainnet-zero-guards.test.ts`. It covers the collector (zero refused before any output, and the
+  enrichment mode not blocked), the guard ordering and the failing exit status in the runner, and `assertContractsDeployed`.
+
 ### `@aastar/x402`: follow-ups from the #485 review
 
 - Tests: a readable `/verify` 200 with `isValid: false` is returned as that object and does not call the next URL; a readable `/settle` 200 with `success: false` is returned as that object from `urls[0]` only.
