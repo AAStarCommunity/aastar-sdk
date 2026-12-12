@@ -17,6 +17,77 @@ All notable changes to this project will be documented in this file.
 - The SDK ships standalone declarations for ESM and CommonJS, including legacy resolution via `typesVersions`. Tests compile isolated WebWorker consumers, check both source files and exercise the public factory and bundled dependency graph through both `import` and `require`. AirAccount inlines the Core types it exposes, avoiding TypeScript 5.3 import attributes in published declarations.
 - On TypeScript 5.7.2, strict Node16 fixtures exercise all seven AirAccount entries. One fixture uses a test-only `abitype` bridge. The unmodified compilation separately tracks known `viem` and `ox` diagnostics for their CommonJS imports of ESM `abitype` and fails on any other diagnostic.
 
+## [0.46.0-rc.3] - 2026-12-12
+**SDK Code Integrity Hash**: `ad653edaf17574efafbe3e742d99792ea5025a35965e773df00272ba8baf2853`
+*(Excludes metadata/markdown to ensure stability / 排除文档文件以确保哈希稳定)*
+
+Pre-release, published under the npm `rc` dist-tag only; `latest` stays at 0.45.0. The author decided (2026-12-12) to cut it
+now because the fix below has been on `main` since #395 but no installable version carried it.
+
+**Why now (aastar-sdk#494):** `@aastar/sdk@0.45.0` encodes 8 `InitConfig` fields in `configHashFromInitConfig`, while
+the AirAccount factories encode 10, including `tier1Limit` and `tier2Limit` from airaccount-contract #161. As a result,
+every relay-mode KMS `createAccount` built with 0.45.0 reverts with `InvalidOwnerSignature`. `main` fixed this in #395.
+Verified read-only on Sepolia: `getConfigHash` and `hashCreateAccount` match the SDK's local digest, for three
+`approvedAlgIds` sets, on both the v0.33.0 factory `0x2A5cf40c…` and the old 0.31.0 factory `0x25C1E9F9…`.
+
+Also since 0.46.0-rc.2 (100 commits, #385–#489; details in the sections below):
+- AirAccount canonical on Sepolia is the v0.33.0 stack (#332 was already in rc.2; listed here because 0.45.0 still has
+  the old one).
+- SuperPaymaster 5.5.0 cutover tooling:
+  - pins schema v2, pin-fill, read-back gate;
+  - the `sepolia-rc8` and `op-sepolia-rc8` coexisting stacks;
+  - the live E2E runner with its keystore-only signer.
+  Nothing switches a chain-level default to 5.5.0 yet.
+- OP Mainnet (chain 10):
+  - the release hold is lifted;
+  - an approved live signer is added;
+  - scripts refuse zero contract addresses (#488);
+  - the address book no longer names the sunset SuperPaymaster 3.2.2: its SP-owned keys are zero until 5.5.0 is
+    pinned (#489). Chain-10 callers must pass addresses explicitly for now.
+- `@aastar/x402`:
+  - EIP-712 domains are read from the chain ("USD Coin" on OP Mainnet);
+  - facilitator URL failover for reads, with `/settle` sent once (#485, #487).
+- Gasless sends from repo scripts on non-test chains need a per-UserOp cost ceiling (#471).
+- Guardian audit API (#449–#451).
+
+
+
+### OP Mainnet (chain 10): the address book no longer names the sunset SuperPaymaster 3.2.2
+
+Merge after the PR that makes the scripts refuse a zero contract address. That PR covers
+`collect_paymaster_baselines`, `l4-gasless-op-mainnet` and `fund_aa_account`; zeroing the book before it would expose
+them.
+
+- `packages/core/src/addresses.ts`: the 15 SP-owned keys of `CANONICAL_ADDRESSES[10]` are now the zero address:
+  registry, gToken, staking, sbt, reputationSystem, superPaymaster, paymasterFactory, paymasterV4, paymasterV4Impl,
+  aPNTsPaymasterV4, xPNTsFactory, blsAggregator, blsValidator, dvtValidator, aPNTs.
+  - `entryPoint`, `priceFeed` and `simpleAccountFactory` are unchanged.
+  - A block comment above the `10: {` block records the 2026-11-29 sunset, the 5.5.0 pin-fill path and the planned
+    `op-mainnet-rc8` coexisting entry. It also records the 3.2.2 contract `0xA2c9A6e95f19f5D2a364CBCbB5f0b32B1B4d140E`
+    (deployed without a proxy; for history reads only).
+- `config.op-mainnet.json`: the same keys are zeroed, so `check:addresses` keeps passing.
+- `SP550_RETIRED_STACK_ADDRESSES[10]` keeps the 14 retired 3.2.2 addresses.
+  - `sp550ForbiddenStackAddresses` adds them to the shipped book's non-zero SP-owned entries. It is the one definition
+    used by both the pin-overlap check and the cutover gate's getter scan.
+  - As a result, a coexisting stack on chain 10 is still refused if it reuses or points at a 3.2.2 contract. Before
+    this, both checks read the forbidden set from the book alone, and zeroing would have emptied it.
+- Chain-10 clients now get zero SP addresses until 5.5.0 is deployed, read back from two RPCs and pinned by
+  `scripts/sp550-pin-fill.ts --write --network op-mainnet`.
+  - Clients built by the `@aastar/sdk` factories refuse a write whose destination is zero (`zeroDestinationGuard`).
+    Actions that sign are refused before signing; `sendRawTransaction` is refused before broadcast.
+  - Not covered: reads, encoded fields such as `paymasterAndData` or an approve spender, and clients built outside
+    those factories. These are FU-137.
+  - What the 5.5.0 switch must change together is FU-138.
+- Tests:
+  - Every non-external chain-10 key is zero, and no former 3.2.2 value remains in the book or in the config.
+  - A coexisting stack's overlaid book is identical before and after this change. This is checked with
+    `sp550OverlayBook`, using the real `op-sepolia-rc8` pins, and again with `absent` emptied.
+  - The retired set is forbidden on chain 10, and other chains' forbidden sets are unchanged.
+  - `pin-fill`'s `switchBook`, run on the real `addresses.ts`, replaces the zeroed chain-10 entries in place with a
+    5.5.0 set. It leaves the external entries and the other chains untouched.
+- Breaking for callers: code that relied on the chain-10 defaults must pass the contract addresses explicitly for now,
+  for example the sunset 3.2.2 contract for history reads. Once 5.5.0 is pinned, the book is filled again line by line.
+
 ### Scripts refuse a zero contract address before they send or select anything (OP Mainnet prep)
 
 A zero entry in a contracts config means "not deployed". The chain-10 address book is about to zero the sunset SP 3.2.2

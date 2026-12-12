@@ -26,7 +26,7 @@ import {
 import { CANONICAL_ADDRESSES } from './addresses.js';
 import { sp550PinnedAddressEntries } from './sp550Cutover.js';
 import {
-    SP550_ADDRESS_OWNER, SP550_RELEASE_VERSIONS, SP550_RELEASE_VERSION_ENTRY, sp550ReleaseVersionsProblems, assertSp550ChainId, sp550NetworkPinProblems, type Sp550CoexistNetwork, resolveSp550Network, sp550FreshPinProblems, sp550OverlayBook, sp550PinsFor, sp550UpgradePinProblems,
+    SP550_ADDRESS_OWNER, SP550_RELEASE_VERSIONS, SP550_RELEASE_VERSION_ENTRY, sp550ReleaseVersionsProblems, assertSp550ChainId, sp550NetworkPinProblems, type Sp550CoexistNetwork, resolveSp550Network, sp550FreshPinProblems, sp550ForbiddenStackAddresses, sp550OverlayBook, sp550PinsFor, sp550UpgradePinProblems,
     type Sp550FreshDeployPins,
 } from './sp550Deployments.js';
 
@@ -134,15 +134,6 @@ export const sp550WiringAllowListReady = (): boolean => SP550_WIRING_ALLOWLIST_E
 export const SP550_WIRING_SCAN_UNSUPPORTED: Record<string, readonly string[]> = {};
 
 /** SP-owned (and history) addresses of a shipped book, lower-cased, with their key. */
-function shippedStackAddresses(shipped: Record<string, unknown>): Map<string, string> {
-    const old = new Map<string, string>();
-    for (const [k, owner] of Object.entries(SP550_ADDRESS_OWNER)) {
-        const v = shipped[k];
-        if ((owner !== 'external' || k === 'timelockControllerLegacy') && typeof v === 'string' && /^0x[0-9a-fA-F]{40}$/.test(v) && !/^0x0{40}$/i.test(v)) old.set(v.toLowerCase(), k);
-    }
-    return old;
-}
-
 export async function runSp550CutoverGate(input: GateInput): Promise<GateResult> {
     const results: GateCheck[] = [];
     const refuse = (error: string): GateResult => ({ exitCode: 2, error, results });
@@ -370,7 +361,7 @@ export async function runSp550CutoverGate(input: GateInput): Promise<GateResult>
         // lists it); every pinned entry has an ABI here or a reasoned exemption. For a COEXISTING stack, no getter
         // may name an SP-owned contract of the chain's shipped stack (a hybrid with the old one). A chain-keyed fresh
         // stack replaces its chain's book, so its shipped book is not a forbidden set (after the switch it IS the stack).
-        const old = net.coexist ? shippedStackAddresses(shipped) : new Map<string, string>();
+        const old = net.coexist ? sp550ForbiddenStackAddresses(net.chainId, shipped) : new Map<string, string>();
         const scanAbi = sp550WiringScanAbi(net.network);
         for (const [entry, address] of sp550PinnedAddressEntries(pins)) {
             if (typeof address !== 'string') continue;
