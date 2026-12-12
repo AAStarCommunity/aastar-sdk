@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### `@aastar/airaccount`: injectable PreparedCreateStore for two-phase passkey create (#490, part B)
+
+- Pass `{ preparedCreateStore }` as the last `AccountManager` argument to share prepared creates across Workers isolates. The default store stays in memory.
+- The server entry point exports `PreparedCreateStore`, `createInMemoryPreparedCreateStore`, `encodePreparedCreate` and `decodePreparedCreate`. The versioned JSON codec preserves nested bigints and enumerable account record fields.
+- Prepare requests a 300-second TTL. Submit checks the entry’s age even if the store still returns it.
+- Submit deletes the ID before sending, so a failed send requires a fresh prepare. KV get-then-delete is not atomic, so two concurrent submits of one createId can both be attempted. The factory nonce makes the second deploy revert.
+- Create IDs use Web Crypto’s `randomUUID` with a dynamically imported Node fallback.
+- Both inline create and prepare compare the local digest with the factory’s `hashCreateAccount` before signing or starting a ceremony (#494).
+
 ### `@aastar/sdk/kms-fetch` adds a fetch-based KMS ceremony client for Workers (#490, part A)
 
 - `createKmsCeremonyClient({ baseUrl, transport?, fetch?, apiKey?, timeoutMs? })` exposes `beginRegistration`, `completeRegistration` and `beginAuthentication`. It uses native or injected fetch and leaves `KmsManager` unchanged. The JSON types interoperate with SimpleWebAuthn 13.x. Include DOM or WebWorker types for fetch.
@@ -51,6 +60,7 @@ Also since 0.46.0-rc.2 (100 commits, #385–#489; details in the sections below)
 - Guardian audit API (#449–#451).
 
 
+- The codec reads bigints from the holder object, so a host's `BigInt.prototype.toJSON` (common on servers that return `PreparedPasskeyCreate` as JSON) does not turn them into strings.
 
 ### OP Mainnet (chain 10): the address book no longer names the sunset SuperPaymaster 3.2.2
 

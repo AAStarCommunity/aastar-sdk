@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { AccountManager } from "../services/account-manager";
+import { buildCreateAccountHash, type InitConfig } from '@aastar/core';
+import { buildFullInitConfig } from '../services/account-init-config';
+import { encodePreparedCreate, decodePreparedCreate } from '../services/prepared-create-store';
+import { AccountManager, type PreparedCreateEntry } from "../services/account-manager";
 import { MemoryStorage } from "../adapters/memory-storage";
 import { LocalWalletSigner } from "../adapters/local-wallet-signer";
 import { EntryPointVersion } from "../constants/entrypoint";
@@ -20,9 +23,16 @@ const PX = `0x${"22".repeat(32)}` as Hex;
 const PY = `0x${"33".repeat(32)}` as Hex;
 const TX = "0xf6d5f3474d59939a710def0386e62d4aa0fb255214793766560d090173db04ac" as Hex;
 
-function makeEthereumMock(opts: { deployed?: boolean; nonce?: bigint; noncesSeq?: bigint[]; receiptStatus?: "success" | "reverted" } = {}) {
+function makeEthereumMock(opts: { factoryHash?: Hex; deployed?: boolean; nonce?: bigint; noncesSeq?: bigint[]; receiptStatus?: "success" | "reverted" } = {}) {
   let ni = 0;
-  const readContract = vi.fn(async ({ functionName }: { functionName: string }) => {
+  const readContract = vi.fn(async ({ functionName, args }: { functionName: string; args: unknown[] }) => {
+    if (functionName === 'hashCreateAccount') {
+      const [owner, salt, config, ownerP256X, ownerP256Y, nonce, deadline] =
+        args as [Address, bigint, InitConfig, Hex, Hex, bigint, bigint];
+      return opts.factoryHash ?? buildCreateAccountHash({
+        chainId: 11155111, factory: FACTORY, owner, salt, config, ownerP256X, ownerP256Y, nonce, deadline,
+      });
+    }
     if (functionName === "getAddress") return PREDICTED;
     if (functionName === "createNonces") {
       if (opts.noncesSeq) return opts.noncesSeq[Math.min(ni++, opts.noncesSeq.length - 1)];
@@ -264,5 +274,134 @@ describe("AccountManager two-phase passkey create (#249)", () => {
     const deployer = makeDeployerWallet();
     await expect(mgr.submitPreparedCreateAccount(prep.createId, { deployerWallet: deployer })).rejects.toThrow(/relay deploy reverted/);
     await expect(mgr.submitPreparedCreateAccount(prep.createId, { deployerWallet: deployer })).rejects.toThrow(/unknown or expired/);
+  });
+});
+
+describe('Prepared create codec', () => {
+  it('round-trips nested bigints and the enumerable fields of a class record', () => {
+    class ExistingAccount {
+      userId = 'user-1';
+      address = PREDICTED;
+      signerAddress = OWNER;
+      salt = 2n ** 100n;
+      deployed = true;
+      deploymentTxHash = TX;
+      validatorAddress = VALIDATOR;
+      entryPointVersion = EntryPointVersion.V0_7;
+      factoryAddress = FACTORY;
+      createdAt = new Date().toISOString();
+    }
+    const existing = new ExistingAccount();
+    const dailyLimit = 10n ** 18n;
+    const entry: PreparedCreateEntry = {
+      userId: existing.userId, nonce: 7n, deadline: 1900000000n, hash: PX, createdAt: Date.now(),
+      plan: {
+        userId: existing.userId, owner: OWNER, saltBig: existing.salt, dailyLimit, existing,
+        config: buildFullInitConfig({ p256Guardians: [], dailyLimit }), specs: [],
+        version: EntryPointVersion.V0_7, versionStr: existing.entryPointVersion,
+        factoryAddress: FACTORY, chainId: 11155111, accountAddress: PREDICTED,
+        ownerP256X: PX, ownerP256Y: PY, alreadyDeployed: false,
+      },
+    };
+    const raw = encodePreparedCreate(entry);
+    expect(JSON.parse(raw)).toMatchObject({
+      v: 1, entry: { nonce: { $bigint: '7' }, plan: { config: { dailyLimit: { $bigint: dailyLimit.toString() } } } },
+    });
+    expect(decodePreparedCreate(raw)).toEqual(entry);
+  });
+
+  it("round-trips bigints when the host defines BigInt.prototype.toJSON (#497 B1)", () => {
+    const proto = BigInt.prototype as unknown as { toJSON?: () => string };
+    const had = Object.prototype.hasOwnProperty.call(proto, "toJSON");
+    const prev = proto.toJSON;
+    proto.toJSON = function (this: bigint) { return this.toString(); };
+    try {
+      const decoded = decodePreparedCreate(encodePreparedCreate({ userId: "u", plan: { saltBig: 5n } as never, nonce: 7n, deadline: 9n, hash: "0x00", createdAt: 1 }));
+      expect(decoded.nonce).toBe(7n);
+      expect(decoded.deadline).toBe(9n);
+      expect((decoded.plan as unknown as { saltBig: bigint }).saltBig).toBe(5n);
+    } finally {
+      if (had) proto.toJSON = prev; else delete proto.toJSON;
+    }
+  });
+
+  it('rejects an unknown version', () => {
+    expect(() => decodePreparedCreate('{"v":2,"entry":{}}')).toThrow(/version/);
+  });
+
+  it('rejects invalid JSON', () => {
+    expect(() => decodePreparedCreate('{')).toThrow();
+  });
+
+  it('rejects a malformed $bigint', () => {
+    expect(() => decodePreparedCreate('{"v":1,"entry":{"nonce":{"$bigint":"0x10"}}}')).toThrow(/bigint/);
+  });
+});
+
+describe('Passkey create across managers (#490, #494)', () => {
+  const params = { ownerP256X: PX, ownerP256Y: PY, dailyLimit: 10n ** 18n, salt: 42n };
+
+  function setup(factoryHash?: Hex) {
+    const ethereum = makeEthereumMock({ factoryHash });
+    const signer = {
+      ensureSigner: vi.fn().mockResolvedValue({ address: OWNER }),
+      beginCeremony: vi.fn().mockResolvedValue({ challengeId: 'ch-1' }),
+      signMessage: vi.fn().mockResolvedValue('0x' + 'ab'.repeat(65)),
+    };
+    const entries = new Map<string, string>();
+    const store = {
+      put: vi.fn(async (id: string, value: string, _ttlSeconds: number) => { entries.set(id, value); }),
+      get: vi.fn(async (id: string) => entries.get(id)),
+      delete: vi.fn(async (id: string) => { entries.delete(id); }),
+    };
+    const manager = () => new AccountManager(
+      ethereum as never, new MemoryStorage(), signer as never, undefined, { preparedCreateStore: store }
+    );
+    return { prepare: manager(), submit: manager(), store, signer };
+  }
+
+  it('shares a 300-second entry and deletes it before sending even when the send fails', async () => {
+    const { prepare, submit, store } = setup();
+    const { createId } = await prepare.prepareCreateAccountWithPasskey('user-1', params);
+    expect(store.put).toHaveBeenCalledWith(createId, expect.any(String), 300);
+    const send = vi.fn().mockRejectedValueOnce(new Error('send failed'));
+    const deployerWallet = { account: { address: DEPLOYER }, writeContract: send } as never;
+    await expect(submit.submitPreparedCreateAccount(createId, { deployerWallet })).rejects.toThrow(/send failed/);
+    expect(store.get).toHaveBeenCalledWith(createId);
+    expect(store.delete).toHaveBeenCalledWith(createId);
+    expect(store.delete).toHaveBeenCalledBefore(send);
+    await expect(submit.submitPreparedCreateAccount(createId, { deployerWallet })).rejects.toThrow(
+      `submitPreparedCreateAccount: unknown or expired createId ${createId}`
+    );
+  });
+
+  it('rejects a stale entry returned by the store past the TTL', async () => {
+    const { prepare, submit, store } = setup();
+    const { createId } = await prepare.prepareCreateAccountWithPasskey('user-1', params);
+    const entry = decodePreparedCreate(store.put.mock.calls[0][1]);
+    entry.createdAt = Date.now() - 300_001;
+    store.get.mockResolvedValueOnce(encodePreparedCreate(entry));
+    await expect(submit.submitPreparedCreateAccount(createId, { deployerWallet: makeDeployerWallet() }))
+      .rejects.toThrow(`submitPreparedCreateAccount: prepared create ${createId} expired`);
+  });
+
+  it('rejects a factory digest mismatch before ceremony or signature', async () => {
+    const { prepare, signer } = setup(PX);
+    await expect(prepare.prepareCreateAccountWithPasskey('user-1', params)).rejects.toThrow(/digest mismatch/);
+    await expect(prepare.createAccountWithPasskey('user-1', params, { deployerWallet: makeDeployerWallet() }))
+      .rejects.toThrow(/digest mismatch/);
+    expect(signer.beginCeremony).not.toHaveBeenCalled();
+    expect(signer.signMessage).not.toHaveBeenCalled();
+  });
+
+  it('falls back to a Node UUID without global crypto', async () => {
+    const { prepare } = setup();
+    vi.stubGlobal('crypto', undefined);
+    try {
+      const { createId } = await prepare.prepareCreateAccountWithPasskey('user-1', params);
+      expect(createId).toMatch(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
