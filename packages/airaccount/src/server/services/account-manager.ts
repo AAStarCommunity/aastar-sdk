@@ -1,5 +1,4 @@
 import { zeroAddress, parseEther, hexToBytes, type Address, type Hash, type WalletClient } from "viem";
-import { randomUUID } from "node:crypto";
 // AIRACCOUNT_ABI is a local human-readable signature array (not in @aastar/core);
 // parseAbi is required to feed it to viem's encodeFunctionData during the ethers->viem migration.
 // eslint-disable-next-line no-restricted-imports
@@ -33,6 +32,12 @@ import {
   type FullConfigGuardianParams,
   type P256GuardianKey,
 } from "./account-init-config";
+import {
+  createInMemoryPreparedCreateStore,
+  decodePreparedCreate,
+  encodePreparedCreate,
+  type PreparedCreateStore,
+} from './prepared-create-store';
 
 // v0.20.0 (#120): InitConfig gained bytes32[3] guardianP256X / guardianP256Y (P-256 guardian
 // keys) right after `guardians`. ECDSA-only accounts pass three zero words for each.
@@ -120,31 +125,33 @@ interface ResolvedPasskeyCreate {
   alreadyDeployed: boolean;
 }
 
+export interface PreparedCreateEntry {
+  userId: string;
+  plan: ResolvedPasskeyCreate;
+  nonce: bigint;
+  deadline: bigint;
+  hash: Hex;
+  challengeId?: string;
+  createdAt: number;
+}
+
 /**
  * Account manager — extracted from NestJS AccountService.
  * Creates and retrieves smart accounts without framework dependencies.
  */
 export class AccountManager {
   private readonly logger: ILogger;
-  /** In-memory store for two-phase passkey creates (prepare → ceremony → submit). Single-process;
-   * a multi-worker deployment needs a shared store. Entries are TTL-evicted (the challenge is short-lived). */
-  private readonly preparedCreates = new Map<string, {
-    userId: string;
-    plan: ResolvedPasskeyCreate;
-    nonce: bigint;
-    deadline: bigint;
-    hash: Hex;
-    challengeId?: string;
-    createdAt: number;
-  }>();
+  private readonly preparedCreateStore: PreparedCreateStore;
   private static readonly PREPARED_CREATE_TTL_MS = 5 * 60 * 1000;
 
   constructor(
     private readonly ethereum: EthereumProvider,
     private readonly storage: IStorageAdapter,
     private readonly signer: ISignerAdapter,
-    logger?: ILogger
+    logger?: ILogger,
+    options?: { preparedCreateStore?: PreparedCreateStore }
   ) {
+    this.preparedCreateStore = options?.preparedCreateStore ?? createInMemoryPreparedCreateStore();
     this.logger = logger ?? new ConsoleLogger("[AccountManager]");
   }
 
@@ -645,7 +652,7 @@ export class AccountManager {
 
     const nonce = (await this._factoryRead(plan.factoryAddress).createNonces({ owner: plan.owner })) as bigint;
     const deadline = BigInt(Math.floor(Date.now() / 1000) + (params.deadlineSeconds ?? 3600));
-    const hash = this._passkeyCreateHash(plan, nonce, deadline);
+    const hash = await this._checkedPasskeyCreateHash(plan, nonce, deadline);
     // Sign the digest as RAW BYTES — a "0x…" string is EIP-191'd as UTF-8 by the KMS adapter (#249).
     const ownerSig = await this.signer.signMessage(userId, hexToBytes(hash), opts.signerCtx);
     return this._relayPasskeyDeploy(plan, nonce, deadline, ownerSig, opts.deployerWallet);
@@ -663,15 +670,15 @@ export class AccountManager {
    */
   async prepareCreateAccountWithPasskey(userId: string, params: PasskeyCreateParams): Promise<PreparedPasskeyCreate> {
     const plan = await this._resolvePasskeyCreate(userId, params);
-    const createId = randomUUID();
+    const createId = globalThis.crypto?.randomUUID?.() ?? (await import(['node', 'crypto'].join(':'))).randomUUID();
     if (plan.existing || plan.alreadyDeployed) {
       // Nothing to sign — submit short-circuits to the existing/on-chain record.
-      this._storePrepared(createId, { userId, plan, nonce: 0n, deadline: 0n, hash: ZERO32, createdAt: Date.now() });
+      await this._storePrepared(createId, { userId, plan, nonce: 0n, deadline: 0n, hash: ZERO32, createdAt: Date.now() });
       return { createId, predictedAddress: plan.accountAddress, challenge: ZERO32, nonce: 0n, deadline: 0n, alreadyDeployed: true };
     }
     const nonce = (await this._factoryRead(plan.factoryAddress).createNonces({ owner: plan.owner })) as bigint;
     const deadline = BigInt(Math.floor(Date.now() / 1000) + (params.deadlineSeconds ?? 3600));
-    const hash = this._passkeyCreateHash(plan, nonce, deadline);
+    const hash = await this._checkedPasskeyCreateHash(plan, nonce, deadline);
 
     // KMS owner signing needs a challenge-bound ceremony over the EXACT digest submit will sign.
     let challengeId: string | undefined;
@@ -679,7 +686,7 @@ export class AccountManager {
     if (this.signer.beginCeremony) {
       ({ challengeId, publicKeyOptions } = await this.signer.beginCeremony(userId, hexToBytes(hash)));
     }
-    this._storePrepared(createId, { userId, plan, nonce, deadline, hash, challengeId, createdAt: Date.now() });
+    await this._storePrepared(createId, { userId, plan, nonce, deadline, hash, challengeId, createdAt: Date.now() });
     return { createId, predictedAddress: plan.accountAddress, challenge: hash, challengeId, publicKeyOptions, nonce, deadline, alreadyDeployed: false };
   }
 
@@ -692,37 +699,34 @@ export class AccountManager {
     createId: string,
     opts: { deployerWallet: WalletClient; signerCtx?: SignerAuthContext }
   ): Promise<AccountRecord> {
-    const entry = this.preparedCreates.get(createId);
-    if (!entry) throw new Error(`submitPreparedCreateAccount: unknown or expired createId ${createId}`);
+    const raw = await this.preparedCreateStore.get(createId);
+    if (raw === undefined) throw new Error(`submitPreparedCreateAccount: unknown or expired createId ${createId}`);
+    const entry = decodePreparedCreate(raw);
     if (!opts?.deployerWallet?.account) {
       throw new Error("submitPreparedCreateAccount: opts.deployerWallet (funded relayer) is required");
     }
-    // Single-use: drop the prepared entry no matter the outcome. A failed relay must NOT leave a reusable
-    // createId carrying a now-stale nonce/hash (Codex §5 #249) — the caller re-runs prepare to retry.
-    try {
-      if (Date.now() - entry.createdAt > AccountManager.PREPARED_CREATE_TTL_MS) {
-        throw new Error(`submitPreparedCreateAccount: prepared create ${createId} expired`);
-      }
-      const { plan, nonce, deadline, hash } = entry;
-      if (plan.existing) return plan.existing;
-      if (plan.alreadyDeployed) return this._persistPasskeyRecord(plan, null);
-
-      // The stored nonce was read at prepare. If another deploy advanced createNonces(owner) since, the
-      // relay would revert NonceMismatch — and we CANNOT just bump it, because the ceremony assertion is
-      // bound to the OLD nonce's digest. Abort with a clear error so the caller re-prepares (Codex §5 HIGH).
-      const freshNonce = (await this._factoryRead(plan.factoryAddress).createNonces({ owner: plan.owner })) as bigint;
-      if (freshNonce !== nonce) {
-        throw new Error(
-          `submitPreparedCreateAccount: createNonces(${plan.owner}) advanced ${nonce}→${freshNonce} since prepare; ` +
-            `re-run prepareCreateAccountWithPasskey (the ceremony assertion is bound to the old nonce's digest)`
-        );
-      }
-
-      const ownerSig = await this.signer.signMessage(entry.userId, hexToBytes(hash), opts.signerCtx);
-      return await this._relayPasskeyDeploy(plan, nonce, deadline, ownerSig, opts.deployerWallet);
-    } finally {
-      this.preparedCreates.delete(createId);
+    // Consume before relay so a failed attempt still requires a fresh prepare.
+    await this.preparedCreateStore.delete(createId);
+    if (Date.now() - entry.createdAt > AccountManager.PREPARED_CREATE_TTL_MS) {
+      throw new Error(`submitPreparedCreateAccount: prepared create ${createId} expired`);
     }
+    const { plan, nonce, deadline, hash } = entry;
+    if (plan.existing) return plan.existing;
+    if (plan.alreadyDeployed) return this._persistPasskeyRecord(plan, null);
+
+    // The stored nonce was read at prepare. If another deploy advanced createNonces(owner) since, the
+    // relay would revert NonceMismatch — and we CANNOT just bump it, because the ceremony assertion is
+    // bound to the OLD nonce's digest. Abort with a clear error so the caller re-prepares (Codex §5 HIGH).
+    const freshNonce = (await this._factoryRead(plan.factoryAddress).createNonces({ owner: plan.owner })) as bigint;
+    if (freshNonce !== nonce) {
+      throw new Error(
+        `submitPreparedCreateAccount: createNonces(${plan.owner}) advanced ${nonce}→${freshNonce} since prepare; ` +
+          `re-run prepareCreateAccountWithPasskey (the ceremony assertion is bound to the old nonce's digest)`
+      );
+    }
+
+    const ownerSig = await this.signer.signMessage(entry.userId, hexToBytes(hash), opts.signerCtx);
+    return await this._relayPasskeyDeploy(plan, nonce, deadline, ownerSig, opts.deployerWallet);
   }
 
   // ── Private helpers shared by the inline + two-phase passkey-create paths ──────────────────────
@@ -738,24 +742,19 @@ export class AccountManager {
     });
   }
 
-  private _evictExpiredCreates(): void {
-    const now = Date.now();
-    for (const [id, e] of this.preparedCreates) {
-      if (now - e.createdAt > AccountManager.PREPARED_CREATE_TTL_MS) this.preparedCreates.delete(id);
-    }
+  private async _checkedPasskeyCreateHash(plan: ResolvedPasskeyCreate, nonce: bigint, deadline: bigint): Promise<Hex> {
+    const hash = this._passkeyCreateHash(plan, nonce, deadline);
+    const factoryHash = await this._factoryRead(plan.factoryAddress).hashCreateAccount({
+      owner: plan.owner, salt: plan.saltBig, config: plan.config,
+      ownerP256X: plan.ownerP256X, ownerP256Y: plan.ownerP256Y, nonce, deadline,
+    });
+    if (hash !== factoryHash) throw new Error('CREATE_ACCOUNT digest mismatch with factory hashCreateAccount');
+    return hash;
   }
 
-  /** Store a prepared-create entry: opportunistic sweep + a per-entry TTL timer so an entry that is
-   * NEVER submitted (and with no later prepare to trigger the sweep) is still evicted. The timer is
-   * `unref`'d so it never keeps the process alive (Codex §5 #249). */
-  private _storePrepared(
-    createId: string,
-    entry: { userId: string; plan: ResolvedPasskeyCreate; nonce: bigint; deadline: bigint; hash: Hex; challengeId?: string; createdAt: number }
-  ): void {
-    this._evictExpiredCreates();
-    this.preparedCreates.set(createId, entry);
-    const timer = setTimeout(() => this.preparedCreates.delete(createId), AccountManager.PREPARED_CREATE_TTL_MS);
-    (timer as { unref?: () => void }).unref?.();
+  private _storePrepared(createId: string, entry: PreparedCreateEntry): Promise<void> {
+    const ttlSeconds = Math.ceil(AccountManager.PREPARED_CREATE_TTL_MS / 1000);
+    return this.preparedCreateStore.put(createId, encodePreparedCreate(entry), ttlSeconds);
   }
 
   /** Validate + build config + predict + idempotency. Throws on bad input; sets existing/alreadyDeployed. */

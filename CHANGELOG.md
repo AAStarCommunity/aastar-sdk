@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### `@aastar/airaccount`: injectable PreparedCreateStore for two-phase passkey create (#490, part B)
+
+- Pass `{ preparedCreateStore }` as the last `AccountManager` argument to share prepared creates across Workers isolates. The default store stays in memory.
+- The server entry point exports `PreparedCreateStore`, `createInMemoryPreparedCreateStore`, `encodePreparedCreate` and `decodePreparedCreate`. The versioned JSON codec preserves nested bigints and enumerable account record fields.
+- Prepare requests a 300-second TTL. Submit checks the entry’s age even if the store still returns it.
+- Submit deletes the ID before sending, so a failed send requires a fresh prepare. KV get-then-delete is not atomic, so two concurrent submits of one createId can both be attempted. The factory nonce makes the second deploy revert.
+- Create IDs use Web Crypto’s `randomUUID` with a dynamically imported Node fallback.
+- Both inline create and prepare compare the local digest with the factory’s `hashCreateAccount` before signing or starting a ceremony (#494).
+
 ## [0.46.0-rc.3] - 2026-12-12
 **SDK Code Integrity Hash**: `ad653edaf17574efafbe3e742d99792ea5025a35965e773df00272ba8baf2853`
 *(Excludes metadata/markdown to ensure stability / 排除文档文件以确保哈希稳定)*
