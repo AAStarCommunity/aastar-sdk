@@ -166,6 +166,16 @@
         "default": "./dist/kms.cjs"
       }
     },
+    "./kms-fetch": {
+      "import": {
+        "types": "./dist/kms-fetch.d.ts",
+        "default": "./dist/kms-fetch.js"
+      },
+      "require": {
+        "types": "./dist/kms-fetch.d.cts",
+        "default": "./dist/kms-fetch.cjs"
+      }
+    },
     "./airaccount": {
       "import": {
         "types": "./dist/airaccount.d.ts",
@@ -185,6 +195,55 @@
         "types": "./dist/email.d.cts",
         "default": "./dist/email.cjs"
       }
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "core": [
+        "dist/core.d.ts"
+      ],
+      "account": [
+        "dist/account.d.ts"
+      ],
+      "paymaster": [
+        "dist/paymaster.d.ts"
+      ],
+      "identity": [
+        "dist/identity.d.ts"
+      ],
+      "tokens": [
+        "dist/tokens.d.ts"
+      ],
+      "dapp": [
+        "dist/dapp.d.ts"
+      ],
+      "x402": [
+        "dist/x402.d.ts"
+      ],
+      "channel": [
+        "dist/channel.d.ts"
+      ],
+      "enduser": [
+        "dist/enduser.d.ts"
+      ],
+      "operator": [
+        "dist/operator.d.ts"
+      ],
+      "admin": [
+        "dist/admin.d.ts"
+      ],
+      "kms": [
+        "dist/kms.d.ts"
+      ],
+      "kms-fetch": [
+        "dist/kms-fetch.d.ts"
+      ],
+      "airaccount": [
+        "dist/airaccount.d.ts"
+      ],
+      "email": [
+        "dist/email.d.ts"
+      ]
     }
   },
   "files": [
@@ -232,7 +291,7 @@
   "scripts": {
     "build": "tsup",
     "example:local": "tsx examples/regression_test.ts",
-    "test": "vitest run"
+    "test": "vitest run && tsc -p __tests__/airaccount-consumer"
   },
   "sideEffects": false
 }

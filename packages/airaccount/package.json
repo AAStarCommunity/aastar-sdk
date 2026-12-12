@@ -12,40 +12,83 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./server": {
-      "types": "./dist/server/index.d.ts",
-      "import": "./dist/server/index.js",
-      "require": "./dist/server/index.cjs"
+      "import": {
+        "types": "./dist/server/index.d.ts",
+        "default": "./dist/server/index.js"
+      },
+      "require": {
+        "types": "./dist/server/index.d.cts",
+        "default": "./dist/server/index.cjs"
+      }
+    },
+    "./kms-fetch": {
+      "import": {
+        "types": "./dist/kms-fetch.d.ts",
+        "default": "./dist/kms-fetch.js"
+      },
+      "require": {
+        "types": "./dist/kms-fetch.d.cts",
+        "default": "./dist/kms-fetch.cjs"
+      }
     },
     "./core/bls": {
-      "types": "./dist/core/bls/index.d.ts",
-      "import": "./dist/core/bls/index.js",
-      "require": "./dist/core/bls/index.cjs"
+      "import": {
+        "types": "./dist/core/bls/index.d.ts",
+        "default": "./dist/core/bls/index.js"
+      },
+      "require": {
+        "types": "./dist/core/bls/index.d.cts",
+        "default": "./dist/core/bls/index.cjs"
+      }
     },
     "./core/erc4337": {
-      "types": "./dist/core/erc4337/index.d.ts",
-      "import": "./dist/core/erc4337/index.js",
-      "require": "./dist/core/erc4337/index.cjs"
+      "import": {
+        "types": "./dist/core/erc4337/index.d.ts",
+        "default": "./dist/core/erc4337/index.js"
+      },
+      "require": {
+        "types": "./dist/core/erc4337/index.d.cts",
+        "default": "./dist/core/erc4337/index.cjs"
+      }
     },
     "./auth/passkey": {
-      "types": "./dist/auth/passkey/index.d.ts",
-      "import": "./dist/auth/passkey/index.js",
-      "require": "./dist/auth/passkey/index.cjs"
+      "import": {
+        "types": "./dist/auth/passkey/index.d.ts",
+        "default": "./dist/auth/passkey/index.js"
+      },
+      "require": {
+        "types": "./dist/auth/passkey/index.d.cts",
+        "default": "./dist/auth/passkey/index.cjs"
+      }
     },
     "./auth/hardware": {
-      "types": "./dist/auth/hardware/index.d.ts",
-      "import": "./dist/auth/hardware/index.js",
-      "require": "./dist/auth/hardware/index.cjs"
+      "import": {
+        "types": "./dist/auth/hardware/index.d.ts",
+        "default": "./dist/auth/hardware/index.js"
+      },
+      "require": {
+        "types": "./dist/auth/hardware/index.d.cts",
+        "default": "./dist/auth/hardware/index.cjs"
+      }
     }
   },
   "typesVersions": {
     "*": {
       "server": [
         "dist/server/index.d.ts"
+      ],
+      "kms-fetch": [
+        "dist/kms-fetch.d.ts"
       ],
       "core/bls": [
         "dist/core/bls/index.d.ts"
@@ -68,7 +111,7 @@
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "test": "vitest run",
+    "test": "vitest run --typecheck && tsc -p tsconfig.ceremony.json",
     "clean": "rm -rf dist",
     "prebuild": "pnpm clean"
   },

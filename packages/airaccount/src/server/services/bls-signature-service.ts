@@ -23,12 +23,12 @@ import {
   fetchCommitteeSigners,
   getMountedDvtValidator,
   isAccountEnrolled,
-  type CommitteeSigner,
   classifyDvtSigner,
   recordDvtSigner,
   newDvtIdentitySeen,
   canonicalSignature,
 } from "@aastar/core";
+import type { CommitteeSigner } from '../../core/committee-config-types.js';
 import {
   AbiDecodingZeroDataError,
   BaseError,

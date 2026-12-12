@@ -8,9 +8,13 @@ export default defineConfig({
     "auth/passkey/index": "src/auth/passkey/index.ts",
     "auth/hardware/index": "src/auth/hardware/index.ts",
     "server/index": "src/server/index.ts",
+    // Small standalone entry: Workers consumers import `@aastar/airaccount/kms-fetch`
+    // without dragging in the whole server barrel (axios / node:crypto / viem).
+    "kms-fetch": "src/server/services/kms-ceremony-client.ts",
   },
   format: ["cjs", "esm"],
   dts: true,
+  // Keep mutable defaults and constructors local to each existing entry.
   splitting: false,
   sourcemap: true,
   clean: true,

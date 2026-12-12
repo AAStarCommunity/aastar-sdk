@@ -7,7 +7,7 @@
 // `resolveTierProfile` returns BOTH halves so a caller can wire the two steps (and, once #161 lands, the
 // ethTierLimits fold into the create params with no API change).
 import { parseEther, type Address } from "viem";
-import type { TokenConfig } from "@aastar/core";
+import type { TokenConfig } from '../../core/committee-config-types.js';
 
 /** Per-ERC-20 tier ceilings (in the token's own units, e.g. 6-decimal USDC). */
 export interface TierProfileToken {

@@ -1,5 +1,6 @@
 import { type Address, type Hex } from "viem";
-import { buildInitConfig, type GuardianSpec, type InitConfig, type TokenConfig } from "@aastar/core";
+import { buildInitConfig } from "@aastar/core";
+import type { GuardianSpec, InitConfig, TokenConfig } from '../../core/committee-config-types.js';
 import type { AccountRecord } from "../interfaces/storage-adapter";
 
 /**
