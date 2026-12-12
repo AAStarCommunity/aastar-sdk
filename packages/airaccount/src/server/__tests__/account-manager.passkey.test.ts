@@ -310,6 +310,21 @@ describe('Prepared create codec', () => {
     expect(decodePreparedCreate(raw)).toEqual(entry);
   });
 
+  it("round-trips bigints when the host defines BigInt.prototype.toJSON (#497 B1)", () => {
+    const proto = BigInt.prototype as unknown as { toJSON?: () => string };
+    const had = Object.prototype.hasOwnProperty.call(proto, "toJSON");
+    const prev = proto.toJSON;
+    proto.toJSON = function (this: bigint) { return this.toString(); };
+    try {
+      const decoded = decodePreparedCreate(encodePreparedCreate({ userId: "u", plan: { saltBig: 5n } as never, nonce: 7n, deadline: 9n, hash: "0x00", createdAt: 1 }));
+      expect(decoded.nonce).toBe(7n);
+      expect(decoded.deadline).toBe(9n);
+      expect((decoded.plan as unknown as { saltBig: bigint }).saltBig).toBe(5n);
+    } finally {
+      if (had) proto.toJSON = prev; else delete proto.toJSON;
+    }
+  });
+
   it('rejects an unknown version', () => {
     expect(() => decodePreparedCreate('{"v":2,"entry":{}}')).toThrow(/version/);
   });

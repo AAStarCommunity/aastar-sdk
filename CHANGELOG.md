@@ -47,6 +47,7 @@ Also since 0.46.0-rc.2 (100 commits, #385–#489; details in the sections below)
 - Guardian audit API (#449–#451).
 
 
+- The codec reads bigints from the holder object, so a host's `BigInt.prototype.toJSON` (common on servers that return `PreparedPasskeyCreate` as JSON) does not turn them into strings.
 
 ### OP Mainnet (chain 10): the address book no longer names the sunset SuperPaymaster 3.2.2
 

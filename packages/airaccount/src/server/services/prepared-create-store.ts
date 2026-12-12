@@ -24,9 +24,12 @@ export function createInMemoryPreparedCreateStore(): PreparedCreateStore {
 }
 
 export function encodePreparedCreate(entry: PreparedCreateEntry): string {
-  return JSON.stringify({ v: 1, entry }, (_, value) =>
-    typeof value === 'bigint' ? { $bigint: value.toString() } : value
-  );
+  // Read the raw value from the holder: JSON.stringify applies a host's BigInt.prototype.toJSON before the replacer,
+  // so `value` may already be a string for a bigint field.
+  return JSON.stringify({ v: 1, entry }, function (this: Record<string, unknown>, key, value) {
+    const raw = this[key];
+    return typeof raw === 'bigint' ? { $bigint: raw.toString() } : value;
+  });
 }
 
 export function decodePreparedCreate(raw: string): PreparedCreateEntry {
