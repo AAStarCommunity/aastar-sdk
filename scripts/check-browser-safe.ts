@@ -22,7 +22,7 @@ const DIST = resolve(process.cwd(), 'packages/sdk/dist');
 /** Subpaths that MUST bundle in a browser. Excludes `email` (server-side Resend) and the node-only entry. */
 const BROWSER_SUBPATHS = [
     'core', 'account', 'paymaster', 'identity', 'tokens', 'dapp',
-    'x402', 'channel', 'enduser', 'operator', 'admin',
+    'x402', 'channel', 'enduser', 'operator', 'admin', 'kms-fetch',
 ];
 
 /**

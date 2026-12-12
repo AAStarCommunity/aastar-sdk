@@ -20,6 +20,7 @@ export default defineConfig({
     operator: 'src/subpaths/operator.ts',
     admin: 'src/subpaths/admin.ts',
     kms: 'src/subpaths/kms.ts',
+    'kms-fetch': 'src/subpaths/kms-fetch.ts', // Workers-safe ceremony client (#490 part A)
     airaccount: 'src/subpaths/airaccount.ts', // @deprecated alias of ./kms — kept one release
     email: 'src/subpaths/email.ts', // server-side Resend email utility (optional `resend` peer)
   },

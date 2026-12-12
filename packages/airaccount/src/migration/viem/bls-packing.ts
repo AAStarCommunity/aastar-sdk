@@ -33,7 +33,8 @@ import {
   type Hex,
 } from "viem";
 import { ALG_ECDSA } from "../../core/tier/types";
-import { sortNodeIdsAscending, encodeCommitteeBLSBlock, type CommitteeSigner } from "@aastar/core";
+import { sortNodeIdsAscending, encodeCommitteeBLSBlock } from "@aastar/core";
+import type { CommitteeSigner } from '../../core/committee-config-types.js';
 import { bls12_381 as bls } from "@noble/curves/bls12-381.js";
 import { p256 } from "@noble/curves/nist.js";
 

@@ -152,6 +152,30 @@ export type {
 export { KmsHttpClient, DEFAULT_KMS_ENDPOINT } from "./services/kms-http-client";
 export type { KmsHttpClientOptions } from "./services/kms-http-client";
 
+// ── Fetch-based KMS ceremony client (Workers-safe, #490 part A) ──
+// Also published as the small `@aastar/airaccount/kms-fetch` subpath so Workers
+// consumers can import it without pulling in this whole server barrel.
+export { createKmsCeremonyClient, KmsRedirectRefusedError, KmsHttpError, KmsTimeoutError } from "./services/kms-ceremony-client";
+export type {
+  KmsCeremonyClient,
+  KmsCeremonyClientOptions,
+  KmsCeremonyCallContext,
+  KmsCeremonyBeginRegistrationRequest,
+  KmsCeremonyBeginRegistrationResponse,
+  KmsCeremonyCompleteRegistrationRequest,
+  KmsCeremonyCompleteRegistrationResponse,
+  KmsCeremonyBeginAuthenticationRequest,
+  KmsCeremonyBeginAuthenticationResponse,
+  Base64URLString,
+  AuthenticatorAttachment,
+  AuthenticatorTransportFuture,
+  AuthenticatorSelectionCriteriaJSON,
+  PublicKeyCredentialDescriptorJSON,
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+  RegistrationResponseJSON,
+} from "./services/kms-ceremony-client";
+
 // ── WebAuthn challenge-binding ceremony (#49 / Beta3) ─────────────
 export {
   P256PasskeySigner,

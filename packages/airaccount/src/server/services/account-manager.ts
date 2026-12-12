@@ -10,8 +10,8 @@ import {
   airAccountActions,
   airAccountFactoryActions,
   buildCreateAccountHash,
-  type TokenConfig,
 } from "@aastar/core";
+import type { TokenConfig } from '../../core/committee-config-types.js';
 import type { Hex } from "viem";
 import { keccak256 } from "../../migration/viem/hashing";
 import { solidityPacked } from "../../migration/viem/abi-encoding";
