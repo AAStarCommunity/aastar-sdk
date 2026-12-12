@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### `@aastar/sdk/kms-fetch` adds a fetch-based KMS ceremony client for Workers (#490, part A)
+
+- `createKmsCeremonyClient({ baseUrl, transport?, fetch?, apiKey?, timeoutMs? })` exposes `beginRegistration`, `completeRegistration` and `beginAuthentication`. It uses native or injected fetch and leaves `KmsManager` unchanged. The JSON types interoperate with SimpleWebAuthn 13.x. Include DOM or WebWorker types for fetch.
+- Every request validates `ctx.origin` as a canonical HTTPS origin, allowing HTTP on loopback. The default `'browser'` transport requires an exact match with the execution origin and lets fetch set the header. Missing and opaque origins fail closed. **On Node, Cloudflare Workers and other trusted servers**, set `transport: 'trusted-server'` directly on the options object to forward Origin. Inherited values are ignored. Use this only when the transport controls the header and your page-origin policy has verified and authorized `ctx.origin`.
+- Both begin methods require a string challenge. Registration also checks the required relying party and user fields and each public key credential parameter. A malformed success response throws `KmsHttpError` naming the endpoint. Unknown fields are preserved.
+- The client checks the raw base URL before parsing. It requires HTTPS except on loopback and rejects empty authorities or ports, extra scheme slashes, whitespace, C0 and C1 controls, DEL, backslashes, `@`, queries, fragments and literal or percent-encoded dot segments.
+- Requests use manual redirects even with an API key. A 300–399 or opaque redirect throws `KmsRedirectRefusedError`. The diagnostic location strips userinfo, query and fragment and drops malformed targets. Error messages omit credentials. Treat the non-enumerable `body`, `location` and `cause` properties as sensitive.
+- One deadline covers serialization, fetch, body reads and response validation. The client checks it after serialization before dispatch. A per-request timer keeps Node alive through timeout even if an injected fetch stalls. `timeoutMs` accepts integers from 1 through 2,147,483,647 and defaults to 15,000.
+- The reader checks elapsed time and aborts on every read. Every 256 reads it yields if 8 ms have elapsed, with a maximum of 2,048 reads between yields. More than 2,048 consecutive empty chunks throw `KmsHttpError`. Late responses are cancelled without waiting for cleanup. Success bodies are capped at 64 KiB before decoding. Diagnostics decode at most 2,000 bytes of error responses and keep up to 500 Unicode code points.
+- AirAccount keeps its bundles independent, preserving entry-local passkey defaults. For `instanceof`, import the factory and errors from **the same AirAccount entry and module format**. An error from `/server` fails `instanceof` against the corresponding `/kms-fetch` constructor and vice versa.
+- The SDK ships standalone declarations for ESM and CommonJS, including legacy resolution via `typesVersions`. Tests compile isolated WebWorker consumers, check both source files and exercise the public factory and bundled dependency graph through both `import` and `require`. AirAccount inlines the Core types it exposes, avoiding TypeScript 5.3 import attributes in published declarations.
+- On TypeScript 5.7.2, strict Node16 fixtures exercise all seven AirAccount entries. One fixture uses a test-only `abitype` bridge. The unmodified compilation separately tracks known `viem` and `ox` diagnostics for their CommonJS imports of ESM `abitype` and fails on any other diagnostic.
+
 ### Scripts refuse a zero contract address before they send or select anything (OP Mainnet prep)
 
 A zero entry in a contracts config means "not deployed". The chain-10 address book is about to zero the sunset SP 3.2.2

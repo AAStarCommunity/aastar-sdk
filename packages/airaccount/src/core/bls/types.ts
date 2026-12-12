@@ -1,4 +1,4 @@
-import type { CommitteeSigner } from "@aastar/core";
+import type { CommitteeSigner } from '../committee-config-types.js';
 
 export interface BLSNode {
   index?: number;

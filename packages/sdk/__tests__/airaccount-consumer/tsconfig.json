@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "target": "ES2022",
+    "strict": true,
+    "skipLibCheck": false,
+    "noEmit": true,
+    "types": ["node"],
+    "paths": { "abitype": ["./abitype.d.cts"] }
+  },
+  "files": ["consumer.mts", "consumer.cts"]
+}

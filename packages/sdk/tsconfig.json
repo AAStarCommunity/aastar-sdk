@@ -9,6 +9,7 @@
     "baseUrl": ".",
     "paths": {
       "@aastar/airaccount/server": ["../airaccount/src/server/index.ts"],
+      "@aastar/airaccount/kms-fetch": ["../airaccount/src/server/services/kms-ceremony-client.ts"],
       "@aastar/*": ["../*/src/index.ts"]
     }
   },

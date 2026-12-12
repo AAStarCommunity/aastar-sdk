@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["src/server/__tests__/kms-ceremony-client.test.ts", "src/server/__tests__/kms-ceremony-client.test-d.ts"],
+  "exclude": []
+}
