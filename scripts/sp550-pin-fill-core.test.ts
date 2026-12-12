@@ -140,6 +140,18 @@ describe('switchBook on the real addresses.ts: only the switched entries change'
         expect({ ...now[11155111], aPNTs: 0, xPNTsFactory: 0 }).toEqual({ ...was[11155111], aPNTs: 0, xPNTsFactory: 0 });
         for (const c of [10, 11155420]) expect(now[c]).toEqual(was[c]);
     });
+    it('the zeroed OP Mainnet block (3.2.2 sunset) switches line by line to a fresh 5.5.0 set', async () => {
+        // Every SP-owned chain-10 key is zero until 5.5.0 is pinned; the post-deploy write must replace them in place.
+        const keys = ['registry', 'gToken', 'staking', 'sbt', 'reputationSystem', 'superPaymaster', 'paymasterFactory', 'xPNTsFactory', 'blsAggregator', 'dvtValidator', 'aPNTs', 'x402Facilitator', 'policyRegistry', 'timelockController'];
+        const entries = Object.fromEntries(keys.map((k, i) => [k, A(0x500 + i)]));
+        const m = await load('op10', switchBook(source, 10, { ...entries, paymasterV4: null }, 'note'));
+        const was = CANONICAL_ADDRESSES as Record<number, Record<string, string>>;
+        const now = m.CANONICAL_ADDRESSES as Record<number, Record<string, string>>;
+        for (const [k, v] of Object.entries(entries)) expect(now[10][k]).toBe(getAddress(v));
+        expect('paymasterV4' in now[10]).toBe(false);
+        for (const k of ['entryPoint', 'priceFeed', 'simpleAccountFactory']) expect(now[10][k]).toBe(was[10][k]);
+        for (const c of [11155111, 11155420]) expect(now[c]).toEqual(was[c]);
+    });
     it('a key the book lacks is added to that chain only, once', async () => {
         // Remove the key first, so the test exercises insertion, not replacement (Codex L10).
         const without = source.replace(/\n    policyRegistry: "0x[0-9a-fA-F]{40}",[^\n]*(?=[\s\S]*\n  11155420: \{)/, '');

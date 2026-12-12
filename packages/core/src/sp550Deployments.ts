@@ -310,16 +310,53 @@ export function requireDeployedAddress(set: Record<string, unknown> | undefined,
  * stack's token, staking or SBT would make a hybrid that the gate's wiring reads do not all reach. Sharing an entry
  * on purpose is a reviewed entry in SP550_COEXIST_SHARED_KEYS, none today.
  */
+/**
+ * SP-owned addresses of a stack that was retired from a chain's book (its entries there are now zero), by chain. A
+ * coexisting stack on that chain must still not reuse or point at them: the book can no longer supply them, so they
+ * are kept here. OP Mainnet: SuperPaymaster 3.2.2, sunset 2026-11-29 (EntryPoint deposit withdrawn).
+ */
+export const SP550_RETIRED_STACK_ADDRESSES: Readonly<Record<number, Readonly<Record<string, string>>>> = Object.freeze({
+    [optimism.id]: Object.freeze({
+        registry: '0x997686219F31405503D32728B1f094F115EF24e7',
+        gToken: '0x8d6Fe002dDacCcFBD377F684EC1825f2E1ab7ef6',
+        staking: '0x7A1216C2d814D2389698C64eD23AA1aA9Eb6343E',
+        sbt: '0x28eBFc5fc03B1d7648254AbF1C7B39DbFdef1a94',
+        reputationSystem: '0xA9560898dC0eE4F9Ed3F1db17dbf74dE65e925c2',
+        superPaymaster: '0xA2c9A6e95f19f5D2a364CBCbB5f0b32B1B4d140E',
+        paymasterFactory: '0x58A7F6E44a57028A255794119F8b37124c9a7eB8',
+        paymasterV4: '0x67a70a578E142b950987081e7016906ae4F56Df4',
+        paymasterV4Impl: '0xc4dd13F7825409EEC13FBCBdD9D8f6d618207cca',
+        xPNTsFactory: '0x864971a26384d9DCC7115f0bBC428e2623F28b6e',
+        blsAggregator: '0x1C305372ecc5a36CBef1FA371392234bCD55eB19',
+        blsValidator: '0xA88ADec5A8dc422B57488272d5aD5913d728942A',
+        dvtValidator: '0x31Ede6454a56293f7cf2323CA5d5F9a6230558Fb',
+        aPNTs: '0x0B41C78081B5A141eb4C3C7E7FD8E58A7Bde553B',
+    }),
+});
+
+/**
+ * The addresses a coexisting stack on `chainId` must not reuse or name, keyed by lower-case address, valued by the
+ * book key they held: the non-zero SP-owned entries of the shipped book (plus its timelock history), and the chain's
+ * retired stack (SP550_RETIRED_STACK_ADDRESSES). One definition for the pin-overlap check and the gate's getter scan.
+ */
+export function sp550ForbiddenStackAddresses(chainId: number, shipped: Record<string, unknown>): Map<string, string> {
+    const old = new Map<string, string>();
+    for (const [k, owner] of Object.entries(SP550_ADDRESS_OWNER)) {
+        const v = shipped[k];
+        if ((owner !== 'external' || k === 'timelockControllerLegacy') && typeof v === 'string' && /^0x[0-9a-fA-F]{40}$/.test(v) && !/^0x0{40}$/i.test(v)) old.set(v.toLowerCase(), k);
+    }
+    for (const [k, v] of Object.entries(SP550_RETIRED_STACK_ADDRESSES[chainId] ?? {})) {
+        if (!old.has(v.toLowerCase())) old.set(v.toLowerCase(), `${k} (retired stack)`);
+    }
+    return old;
+}
+
 export const SP550_COEXIST_SHARED_KEYS: Record<Sp550CoexistNetwork, readonly string[]> = { 'sepolia-rc8': [], 'op-sepolia-rc8': [] };
 export function sp550CoexistOverlapProblems(network: Sp550CoexistNetwork, pins: Sp550FreshDeployPins | undefined): string[] {
     const n = SP550_NETWORKS[network] as { chainId: number } | undefined;
     if (!n || !pins) return [];
     const shipped = (CANONICAL_ADDRESSES as Record<number, Record<string, unknown>>)[n.chainId] ?? {};
-    const old = new Map<string, string>();
-    for (const [k, owner] of Object.entries(SP550_ADDRESS_OWNER)) {
-        const v = shipped[k];
-        if ((owner !== 'external' || k === 'timelockControllerLegacy') && typeof v === 'string' && isAddress(v, { strict: false }) && !/^0x0{40}$/i.test(v)) old.set(v.toLowerCase(), k);
-    }
+    const old = sp550ForbiddenStackAddresses(n.chainId, shipped);
     const shared = new Set(SP550_COEXIST_SHARED_KEYS[network] ?? []);
     return sp550PinnedAddressEntries(pins)
         .filter((e): e is [string, string] => typeof e[1] === 'string' && old.has(e[1].toLowerCase()))

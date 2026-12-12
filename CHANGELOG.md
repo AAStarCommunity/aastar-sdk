@@ -4,6 +4,42 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### OP Mainnet (chain 10): the address book no longer names the sunset SuperPaymaster 3.2.2
+
+Merge after the PR that makes the scripts refuse a zero contract address. That PR covers
+`collect_paymaster_baselines`, `l4-gasless-op-mainnet` and `fund_aa_account`; zeroing the book before it would expose
+them.
+
+- `packages/core/src/addresses.ts`: the 15 SP-owned keys of `CANONICAL_ADDRESSES[10]` are now the zero address:
+  registry, gToken, staking, sbt, reputationSystem, superPaymaster, paymasterFactory, paymasterV4, paymasterV4Impl,
+  aPNTsPaymasterV4, xPNTsFactory, blsAggregator, blsValidator, dvtValidator, aPNTs.
+  - `entryPoint`, `priceFeed` and `simpleAccountFactory` are unchanged.
+  - A block comment above the `10: {` block records the 2026-11-29 sunset, the 5.5.0 pin-fill path and the planned
+    `op-mainnet-rc8` coexisting entry. It also records the 3.2.2 contract `0xA2c9A6e95f19f5D2a364CBCbB5f0b32B1B4d140E`
+    (deployed without a proxy; for history reads only).
+- `config.op-mainnet.json`: the same keys are zeroed, so `check:addresses` keeps passing.
+- `SP550_RETIRED_STACK_ADDRESSES[10]` keeps the 14 retired 3.2.2 addresses.
+  - `sp550ForbiddenStackAddresses` adds them to the shipped book's non-zero SP-owned entries. It is the one definition
+    used by both the pin-overlap check and the cutover gate's getter scan.
+  - As a result, a coexisting stack on chain 10 is still refused if it reuses or points at a 3.2.2 contract. Before
+    this, both checks read the forbidden set from the book alone, and zeroing would have emptied it.
+- Chain-10 clients now get zero SP addresses until 5.5.0 is deployed, read back from two RPCs and pinned by
+  `scripts/sp550-pin-fill.ts --write --network op-mainnet`.
+  - Clients built by the `@aastar/sdk` factories refuse a write whose destination is zero (`zeroDestinationGuard`).
+    Actions that sign are refused before signing; `sendRawTransaction` is refused before broadcast.
+  - Not covered: reads, encoded fields such as `paymasterAndData` or an approve spender, and clients built outside
+    those factories. These are FU-137.
+  - What the 5.5.0 switch must change together is FU-138.
+- Tests:
+  - Every non-external chain-10 key is zero, and no former 3.2.2 value remains in the book or in the config.
+  - A coexisting stack's overlaid book is identical before and after this change. This is checked with
+    `sp550OverlayBook`, using the real `op-sepolia-rc8` pins, and again with `absent` emptied.
+  - The retired set is forbidden on chain 10, and other chains' forbidden sets are unchanged.
+  - `pin-fill`'s `switchBook`, run on the real `addresses.ts`, replaces the zeroed chain-10 entries in place with a
+    5.5.0 set. It leaves the external entries and the other chains untouched.
+- Breaking for callers: code that relied on the chain-10 defaults must pass the contract addresses explicitly for now,
+  for example the sunset 3.2.2 contract for history reads. Once 5.5.0 is pinned, the book is filled again line by line.
+
 ### Scripts refuse a zero contract address before they send or select anything (OP Mainnet prep)
 
 A zero entry in a contracts config means "not deployed". The chain-10 address book is about to zero the sunset SP 3.2.2
